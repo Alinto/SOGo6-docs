@@ -97,7 +97,7 @@ The home lists the calendars owned by the user, whatever their source (local, IC
 
 The default calendar is `personal`, as on SOGo 5: DAVx5 and the Apple clients read the home at each sync, and a calendar found under another name would be deleted and created again on the device. A request may also name it by its key.
 
-Properties: `displayname`, `calendar-description` and the Apple `calendar-color` when set, `getctag` (see <<tags>>), `supported-calendar-component-set` (`VEVENT`, `VTODO`), `calendar-timezone` (the VTIMEZONE written by `CalCalendarTimezoneSerializerIcal` of the calendar module, UTC for an unknown time zone), and the privileges `read` and `read-free-busy` (RFC 3744, RFC 4791 section 6.1.1): the calendars are not written over DAV yet, clients show them read only.
+Properties: `displayname`, `calendar-description` and the Apple `calendar-color` when set, `getctag` (see <<tags>>), `supported-calendar-component-set` (`VEVENT`, `VTODO`), `calendar-timezone` (the VTIMEZONE written by `CalCalendarTimezoneSerializerIcal` of the calendar module, UTC for an unknown time zone), the privileges `read` and `read-free-busy` (RFC 3744, RFC 4791 section 6.1.1): the calendars are not written over DAV yet, clients show them read only, and `supported-report-set`, the reports served (`DAV_CALENDAR_REPORTS`).
 
 [[calendar-objects]]
 === Calendar objects
@@ -113,7 +113,7 @@ The rows are read with the listings of the calendar module, `ModuleCalendar.get_
 
 What is read is kept for the request: an allprop on a calendar reads the database once, whatever the number of its objects.
 
-Properties: `getcontenttype` (`text/calendar; charset=utf-8`), `getetag` (see <<tags>>), `getcontentlength`.
+Properties: `getcontenttype` (`text/calendar; charset=utf-8`), `getetag` (see <<tags>>), `getcontentlength`, `supported-report-set`.
 The content is the VCALENDAR of the rows, written by `CalObjectSerializerIcal` of the calendar module, without the header of the calendar nor METHOD. The `DTSTAMP` of a component is the last update of its row (RFC 5545 section 3.8.7.2), so that the content does not change between two writes. The dates are written in UTC, without VTIMEZONE, and those of an all-day event (`DTSTART`, `DTEND`, `DUE`, `RECURRENCE-ID`, `UNTIL`, `RDATE`, `EXDATE`) as `DATE` values, but for an `EXDATE` at another time than the start of the event, which excludes no occurrence. The slot of a detached occurrence, in the EXDATE of its series in the database, is not written as an `EXDATE`, and its `RECURRENCE-ID` has the type of the `DTSTART` of the series (see xref:calendar.adoc[]). The iCalendar of the calendar module is completed in a later step.
 
 [[tags]]
@@ -140,7 +140,7 @@ A multistatus, 207 in `application/xml`: one response for the resource of the pa
 GET answers the content of a calendar object, with its `ETag`, the same as its `getetag`. A GET on a collection is answered 405 (RFC 4918 section 9.4 leaves it to the server). HEAD is answered as GET, the WSGI layer dropping the body.
 
 OPTIONS lists in `Allow` the methods of the resource of the path: `OPTIONS, PROPFIND` on a collection, plus `REPORT` on a calendar, plus `GET, HEAD` on a calendar object.
-It does not announce `calendar-access` yet: the class promises every requirement of CalDAV, `calendar-query` and `supported-report-set` included (RFC 4791 sections 2 and 5.1). Thunderbird needs neither.
+It does not announce `calendar-access` yet: the class promises every requirement of CalDAV, `calendar-query` included (RFC 4791 sections 2 and 5.1). Thunderbird needs neither.
 
 === REPORT calendar-multiget
 
@@ -154,7 +154,7 @@ With an `expand` element, `calendar-data` holds the instances of the object over
 The range is limited as the one of a listing (`MAX_EVENT_FETCH_DAYS`, 400 beyond). A listing keeps both bounds of the range, and every occurrence of a task without due date since the first one: `InterfaceDavCalendar` keeps the instances that overlap the range as RFC 4791 section 9.9 defines it, its end excluded. An event ending at the start of the range or starting at its end, and a task without due date starting before the range, are not answered.
 The elements restricting the components or the properties (`comp`, `prop`, `limit-recurrence-set`) are ignored.
 
-Another report, as `calendar-query` or `sync-collection`, is refused with 403 and `DAV:supported-report` (RFC 3253 section 3.6); a REPORT on a resource that is not a calendar is answered 405. DAVx5 and the Apple clients will need `calendar-query`, `sync-collection` and `supported-report-set`.
+Another report, as `calendar-query` or `sync-collection`, is refused with 403 and `DAV:supported-report` (RFC 3253 section 3.6); a REPORT on a resource that is not a calendar is answered 405. DAVx5 and the Apple clients will need `calendar-query` and `sync-collection`.
 
 [[error-bodies]]
 === Error bodies
