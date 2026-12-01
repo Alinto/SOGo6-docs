@@ -265,7 +265,18 @@ Repositories are the only classes that issue SQL. All queries use structured `Co
 
 == Serialization
 
-All serializers extend `Serializer[TIn, TOut]`, all deserializers extend `Deserializer[TIn, TOut]`. The `icalendar` library is used only in `*Ical.py` files. `deserialize_with_update(origin, update)` merges a dict onto an existing CalEvent for partial updates.
+All serializers extend `Serializer[TIn, TOut]`, all deserializers extend `Deserializer[TIn, TOut]`. The `icalendar` library is used only in `*Ical.py` files, and its parser only in `ParserIcal` (see <<ical-parsing>>). `deserialize_with_update(origin, update)` merges a dict onto an existing CalEvent for partial updates.
+
+[[ical-parsing]]
+=== Parsing the texts received
+
+The iCalendar texts come from outside: an imported file, a subscription, the invitation of a mail. Every `*Ical.py` deserializer parses them with `ParserIcal.parse`, never with `Calendar.from_ical`:
+
+* *Rules of the time zones* - `icalendar` computes the rules of a VTIMEZONE whose TZID is not an IANA name, as the ones of Outlook or Lotus, for each date of this time zone. `ParserIcal` checks them first. A RRULE recurs once a year, from 1601 at the earliest, the year Outlook starts them: on the date of its DTSTART, on a day of a month that exists, or on a day of the week, by its rank in the month or by the days of the month it is on, seven at most. EXRULE is not supported. A time zone has at most 100,000 characters, 200 STANDARD and DAYLIGHT components, 12 RRULE and 500 RDATE and EXDATE; a text, at most 100 of these time zones, 200 of their RRULE, and 20,000 dates whose TZID is not an IANA name, up to 2200. Otherwise the whole text is refused (`ERROR_CALENDAR_ICS_PARSE_FAILED`): without its time zone, its times would be wrong. The rules of an IANA name are not checked, `icalendar` uses the ones of the system.
+* *One text at a time* - `icalendar` keeps the time zones it does not know, by TZID, for the whole process. They are dropped after each text, so that a text never changes the times of another one. A lock keeps the threads of a process from parsing at the same time.
+* *No file* - the text is given as bytes: `icalendar` takes a string on one line for the path of a file.
+
+`ParserIcal` finds the VTIMEZONE in the lines of the text, then compares their number with the one of the components `icalendar` parsed: a text in which they differ is refused.
 
 == Module - ModuleCalendar
 
