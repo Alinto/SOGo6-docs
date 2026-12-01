@@ -194,6 +194,7 @@ The login in the account segment, the names of the calendars other than `persona
 * *Requests* - `PropfindRequest` (allprop, propname or prop), `CalendarMultigetRequest` (properties, hrefs, `expand` as a `DavTimeRange`), read by their `*DeserializerXml`. Unknown elements are ignored (RFC 4918 section 17).
 * *Responses* - `DavMultistatus`, one `DavPropResponse` per resource (properties found, missing ones, or a status of the resource), and `DavError`, written by their `*SerializerXml`. An href is the percent-encoded path, `@` kept as is; the characters XML 1.0 forbids are removed from the text values.
 * *DavXmlParser* - Refuses a malformed body or a document type with 400 (`ERROR_DAV_XML_INVALID`). The body is parsed by chunks of 4 KB, so that a document type stops the parse at the end of its chunk.
+* *PropfindRequestDeserializerElement*, *DavTimeRangeDeserializerElement* - Read elements of a body already parsed: the properties asked by a report, the time range of an `expand`. `CalendarMultigetRequestDeserializerXml` is made of them.
 
 The namespaces get fixed prefixes (`D:`, `C:` CalDAV, `CR:` CardDAV, `CS:` CalendarServer, `IC:` Apple iCal), registered once per process, which keep the logs of the clients readable.
 
