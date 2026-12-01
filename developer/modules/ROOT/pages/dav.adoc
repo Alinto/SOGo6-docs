@@ -222,7 +222,7 @@ The credentials are checked against the user sources at every request, like the 
 | 403: the password would bypass the provider and its second factor. When the domain of the account found differs from the one of the login, the refusal comes after the password check: 401, counted as a wrong password.
 
 | Login refused by the domain rules (`SOGO_S_DOMAINLESS_LOGIN`, `SOGO_S_REJECT_UNKNOWN_DOMAIN`)
-| 401, like a wrong password.
+| 401, like a wrong password. The domains of `SOGO_S_KNOWN_DOMAIN` are compared regardless of their case.
 
 | User who never signed in
 | Onboarded by its first request (see <<onboarding>>); 503 while another request has been onboarding it for 10 seconds.
