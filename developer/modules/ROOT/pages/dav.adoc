@@ -21,7 +21,7 @@ The server reuses the business modules of the REST API (xref:calendar.adoc[], xr
        |
        v
   DavHandler.process   protocol of one HTTP method: body, Depth, multistatus
-       |                 GET, HEAD, OPTIONS, PROPFIND, REPORT, DavNotAllowedHandler (405)
+       |                 ACL, GET, HEAD, OPTIONS, PROPFIND, REPORT, DavNotAllowedHandler (405)
        v
   DavResource          resource of the path, found by DavResourceResolver: properties, members, content
        |
@@ -97,7 +97,7 @@ The home lists the calendars owned by the user, whatever their source (local, IC
 
 The default calendar is `personal`, as on SOGo 5: DAVx5 and the Apple clients read the home at each sync, and a calendar found under another name would be deleted and created again on the device. A request may also name it by its key.
 
-Properties: `displayname`, `calendar-description` and the Apple `calendar-color` when set, `getctag` (see <<tags>>), `supported-calendar-component-set` (`VEVENT`, `VTODO`), `calendar-timezone` (the VTIMEZONE written by `CalCalendarTimezoneSerializerIcal` of the calendar module, UTC for an unknown time zone), the privileges `read` and `read-free-busy` (RFC 3744, RFC 4791 section 6.1.1): the calendars are not written over DAV yet, clients show them read only, and `supported-report-set`, the reports served (`DAV_CALENDAR_REPORTS`).
+Properties: `displayname`, `calendar-description` and the Apple `calendar-color` when set, `getctag` (see <<tags>>), `supported-calendar-component-set` (`VEVENT`, `VTODO`), `calendar-timezone` (the VTIMEZONE written by `CalCalendarTimezoneSerializerIcal` of the calendar module, UTC for an unknown time zone), the privileges `read` and `read-free-busy` (RFC 3744, RFC 4791 section 6.1.1): the calendars are not written over DAV yet, clients show them read only, and `supported-report-set`, the reports served (`DAV_CALENDAR_REPORTS`, see <<reports>>).
 
 [[calendar-objects]]
 === Calendar objects
@@ -139,8 +139,17 @@ A multistatus, 207 in `application/xml`: one response for the resource of the pa
 
 GET answers the content of a calendar object, with its `ETag`, the same as its `getetag`. A GET on a collection is answered 405 (RFC 4918 section 9.4 leaves it to the server). HEAD is answered as GET, the WSGI layer dropping the body.
 
-OPTIONS lists in `Allow` the methods of the resource of the path: `OPTIONS, PROPFIND` on a collection, plus `REPORT` on a calendar, plus `GET, HEAD` on a calendar object.
-It does not announce `calendar-access` yet: the class promises every requirement of CalDAV, `calendar-query` included (RFC 4791 sections 2 and 5.1). Thunderbird needs neither.
+OPTIONS lists in `Allow` the methods of the resource of the path: `ACL, OPTIONS, PROPFIND, REPORT` on a collection, plus `GET, HEAD` on a calendar object.
+
+=== ACL
+
+The rights come from the shares of SOGo and are never written over DAV: no user is granted `DAV:write-acl`. ACL (RFC 3744 section 8.1) is answered on every resource with 403 and `DAV:need-privileges`, naming the resource and this privilege (RFC 3744 section 7.1.1); its body is not read (`DavAclHandler`).
+
+----
+<D:error xmlns:D="DAV:"><D:need-privileges><D:resource><D:href>/dav/alice@example.org/Calendar/personal/</D:href><D:privilege><D:write-acl /></D:privilege></D:resource></D:need-privileges></D:error>
+----
+Its `DAV` header announces `calendar-access`, without which the Apple clients refuse to add an account. The class promises every requirement of CalDAV (RFC 4791 sections 2 and 5.1), of which a gap is accepted until the calendars are written over DAV: they are read only. The properties of WebDAV ACL but the privileges (`acl`, `owner`, `acl-restrictions`, `inherited-acl-set`, `principal-collection-set`) and their reports (RFC 3744), the collations of `text-match` and `limit-recurrence-set` are not served either.
+The Apple clients also refuse to send a password without TLS, on the local machine included.
 
 === REPORT calendar-multiget
 
@@ -154,12 +163,37 @@ With an `expand` element, `calendar-data` holds the instances of the object over
 The range is limited as the one of a listing (`MAX_EVENT_FETCH_DAYS`, 400 beyond). A listing keeps both bounds of the range, and every occurrence of a task without due date since the first one: `InterfaceDavCalendar` keeps the instances that overlap the range as RFC 4791 section 9.9 defines it, its end excluded. An event ending at the start of the range or starting at its end, and a task without due date starting before the range, are not answered.
 The elements restricting the components or the properties (`comp`, `prop`, `limit-recurrence-set`) are ignored.
 
-Another report, as `calendar-query` or `sync-collection`, is refused with 403 and `DAV:supported-report` (RFC 3253 section 3.6); a REPORT on a resource that is not a calendar is answered 405. DAVx5 and the Apple clients will need `calendar-query` and `sync-collection`.
+=== REPORT calendar-query
+
+The report that lists the objects a filter selects in a calendar (RFC 4791 section 7.8): every object, the events or the tasks, over a time range or not. It answers the properties, `calendar-data` and `expand` as `calendar-multiget` does. On a calendar object, it answers the object itself when the filter selects it.
+
+* *Time range* - an object is answered when one of its components overlaps the range as RFC 4791 section 9.9 defines it, a series when one of its occurrences does: they are read from the listing of the calendar module (`expand=True`), by slices of its range (`MAX_EVENT_FETCH_DAYS`), ten at most, from the start of the range or, when it is open, from the first row of the series. The series not found in them, sparse ones or whose occurrences are removed, are then read over the rest of the range at once: a listing given `uids` has no limit of range, the UIDs bound what it reads. An open end stops where the calendar module stops expanding the series starting last (`MAX_RRULE_EXPANSION_YEARS`). Without time range, every series is answered, without reading its occurrences.
+* *Dates in UTC* - the dates are compared as the calendar module stores them, UTC instants, all-day events included (see xref:calendar.adoc[]): the time range of the request is in UTC (RFC 4791 section 9.9), and no time zone is applied. The `timezone` of the request, which reads the floating dates of the objects (RFC 4791 section 9.8), is checked but not used: SOGo stores no floating date. A `timezone` that is not one VCALENDAR with one VTIMEZONE is refused with `CALDAV:valid-calendar-data`.
+* *Depth* - without it, or with 0, the report targets the calendar alone, which no filter selects: no object is answered. Clients send `Depth: 1`. On a calendar object, the report answers the object itself. A value other than `0`, `1` or `infinity` is answered 400, as for PROPFIND.
+
+Only the events of the type asked are read, from the start of the range: only the listing of the calendar module knows the end of a series. Then the rows of the events selected are read whole, by their UIDs, for their entity tag and their content (`InterfaceDavCalendar.get_all_events_matching`): a single event too, since one made non-recurring keeps the detached occurrences of its series, which may end before the range.
+
+=== REPORT free-busy-query
+
+The busy time of a calendar over a time range (RFC 4791 section 7.10), answered 200 in `text/calendar`: one VCALENDAR holding one VFREEBUSY, written by `CalFreeBusyPeriodsSerializerIcal` of the calendar module, without `METHOD`, `ORGANIZER` nor `ATTENDEE`, unlike the iTIP reply of the REST API.
+
+* *Busy time* - the one `ModuleCalendar.get_freebusy` computes for the calendar alone (its `calendar_key`), without the working hours: its events but the cancelled and the free ones, `BUSY`, `BUSY-TENTATIVE` or `BUSY-UNAVAILABLE` after their `show_as`, a busy event with `STATUS:TENTATIVE` being `BUSY-TENTATIVE` (RFC 4791 section 7.10). The calendar is read even when it does not take part in the free/busy of its owner (`include_in_freebusy`): its own busy time is asked.
+* *Time range* - exactly one, given as dates with UTC time; another body is answered 400. The range is limited as the free/busy of the REST API (`MAX_FREEBUSY_DAYS`, 400 beyond): a range open on one side, valid in CalDAV (RFC 4791 section 9.9), is refused as longer by `InterfaceDavCalendar`.
+* *Depth* - as `calendar-query`: without it, or with 0, the calendar alone, a VFREEBUSY without busy time. On a calendar object, the report is refused with 403 and `DAV:supported-report`, as RFC 4791 requires; it is announced on the calendars only.
+
+=== REPORT expand-property
+
+Served on every resource (RFC 3253 section 3.8, required by RFC 4791 section 7.1): the properties asked of the resource of the path, as a `prop` of PROPFIND, in one response. The hrefs of a property asked with properties of its own, as `current-user-principal` or `calendar-home-set`, are each replaced by the response of the resource they name, with these properties (`DavExpandedHrefs`). An href is resolved as the path of a request, in the tree of the account, once per report: each resolution builds a calendar interface, with its connection to the database. Another href is answered 404. A property asked again in the same element is read once, from its first occurrence. Three levels of properties are read at most, a deeper body is answered 400, as a `Depth` other than 0: the report covers the resource of the path alone.
+
+[[reports]]
+=== Other reports
+
+A resource announces in `supported-report-set` the reports it serves (`DavResource.reports()`): `expand-property` on every resource, plus `calendar-multiget` and `calendar-query` on a calendar object, plus `free-busy-query` on a calendar. Another report, as `sync-collection`, or a report the resource does not serve, is refused with 403 and `DAV:supported-report` (RFC 3253 section 3.6).
 
 [[error-bodies]]
 === Error bodies
 
-An error tied to a condition of the protocol is answered with an XML body naming it (RFC 4918 section 16): `DAV:propfind-finite-depth`, `DAV:supported-report`, `CALDAV:supported-filter`, `CALDAV:valid-filter`. A handler only raises its `RequestException`; the dispatcher looks the condition up and writes the body. The other errors have no body.
+An error tied to a condition of the protocol is answered with an XML body naming it (RFC 4918 section 16): `DAV:propfind-finite-depth`, `DAV:supported-report`, `CALDAV:supported-filter`, `CALDAV:valid-filter`, `CALDAV:valid-calendar-data`. A handler only raises its `RequestException`; the dispatcher looks the condition up and writes the body. The other errors have no body.
 
 ----
 <D:error xmlns:D="DAV:"><D:propfind-finite-depth /></D:error>
@@ -192,10 +226,11 @@ The login in the account segment, the names of the calendars other than `persona
 `app/manager/dav/protocol` reads and writes the XML with the `xml.etree` module of the standard library, without DAV library. It depends neither on Flask nor on the DAV server, so that a DAV client can reuse it. The messages are models (`model/`) converted by serializers (`serializer/`): the DAV server never handles XML. Names use the Clark notation, `\{namespace\}name`, for instance `{DAV:}displayname`.
 
 * *Requests* - `PropfindRequest` (allprop, propname or prop), `CalendarMultigetRequest` (properties, hrefs, `expand` as a `DavTimeRange`), read by their `*DeserializerXml`. Unknown elements are ignored (RFC 4918 section 17).
-* *CalendarQueryRequest* - The properties, the `expand` and the `CalendarFilter` of a `calendar-query`, read but not served yet. The filter selects every object, or the events or the tasks, over a time range open or not (RFC 4791 sections 9.7 and 9.9). Its elements out of CalDAV are ignored; any other condition of CalDAV, as a `prop-filter`, is refused with `CALDAV:supported-filter`: ignored, it would answer objects the client excludes. The response and the log name this condition (`DavFilterException`, `DavRefusedFilter`), never the text it searches. A filter missing, several ones, a component nested in another one, or a time range misplaced or without a valid bound (`20261101T000000Z`, the only form accepted) are refused with `CALDAV:valid-filter`. The time zone of the request is kept as iCalendar text, which `CalCalendarTimezoneDeserializerIcal` will check once the report is served: one VCALENDAR with one VTIMEZONE, of which only the name is read. Its rules are neither checked nor computed, they come from the client and may never end: a time zone whose name is not an IANA one, as the ones of Windows, will be replaced by the one of the calendar, a known gap with RFC 4791 section 9.8.
-* *Responses* - `DavMultistatus`, one `DavPropResponse` per resource (properties found, missing ones, or a status of the resource), and `DavError`, written by their `*SerializerXml`. An href is the percent-encoded path, `@` kept as is; the characters XML 1.0 forbids are removed from the text values.
+* *DavQueryRequest*, *CalendarQueryRequest* - A report selecting the resources of a collection by a filter (`DavQueryRequest`, which `DavResource.resources_matching` receives: the properties asked of each resource), and the one of CalDAV: the `expand` and the `CalendarFilter` of a `calendar-query`. A calendar and its objects refuse another query with 403 and `DAV:supported-report`, `reports()` refusing it before. The filter selects every object, or the events or the tasks, over a time range open or not (RFC 4791 sections 9.7 and 9.9). Its elements out of CalDAV are ignored; any other condition of CalDAV, as a `prop-filter`, is refused with `CALDAV:supported-filter`: ignored, it would answer objects the client excludes. The response and the log name this condition (`DavFilterException`, `DavRefusedFilter`), never the text it searches. A filter missing, several ones, a component nested in another one, or a time range misplaced or without a valid bound (`20261101T000000Z`, the only form accepted) are refused with `CALDAV:valid-filter`. The time zone of the request is kept as iCalendar text, which `InterfaceDavCalendar` checks with `CalCalendarTimezoneDeserializerIcal` (see REPORT calendar-query).
+* *FreeBusyQueryRequest*, *ExpandPropertyRequest* - The time range of a `free-busy-query`, a bound None being open (whether it is served is decided by `InterfaceDavCalendar`); the properties an `expand-property` asks (`ExpandProperty`, each one with the properties asked of the resources its hrefs name).
+* *Responses* - `DavMultistatus`, one `DavPropResponse` per resource (properties found, missing ones, or a status of the resource; the hrefs of a property expanded into `DavExpandedHrefs`, nested responses), and `DavError` (its condition, with the filter refused or the privilege lacking), written by their `*SerializerXml`. An href is the percent-encoded path, `@` kept as is; the characters XML 1.0 forbids are removed from the text values.
 * *DavXmlParser* - Refuses a malformed body or a document type with 400 (`ERROR_DAV_XML_INVALID`). The body is parsed by chunks of 4 KB, so that a document type stops the parse at the end of its chunk.
-* *PropfindRequestDeserializerElement*, *DavTimeRangeDeserializerElement*, *CalendarFilterDeserializerElement* - Read elements of a body already parsed: the properties and the `expand` a report asks, its filter. The deserializers of the reports are made of them.
+* *PropfindRequestDeserializerElement*, *DavTimeRangeDeserializerElement*, *CalendarFilterDeserializerElement* - Read elements of a body already parsed: the properties and the `expand` a report asks, its filter. `FreeBusyQueryRequestDeserializerElement` and `ExpandPropertyRequestDeserializerElement` read the two other reports. The deserializers of the reports are made of them. `DavReportDeserializerXml` parses the body of a REPORT and chooses the one of its report.
 
 The namespaces get fixed prefixes (`D:`, `C:` CalDAV, `CR:` CardDAV, `CS:` CalendarServer, `IC:` Apple iCal), registered once per process, which keep the logs of the clients readable.
 
