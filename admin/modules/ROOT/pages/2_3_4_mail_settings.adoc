@@ -27,10 +27,20 @@ Several settings below set how SOGo connects to a server. They work the same for
 ** `SSL/TLS`: encrypted communication from the start (implicit TLS), usually on ports 993 (IMAP) and 465 (SMTP)
 ** `StartTLS`: starts in plain mode, then negotiates an encrypted communication with the STARTTLS command, usually on ports 143 (IMAP), 4190 (Sieve) and 587 (SMTP)
 * *Authentication mechanism*: how the credentials are sent. The values allowed differ by server, see each server below.
+* *Certificate check*: with `SSL/TLS` or `StartTLS`, how SOGo checks the server certificate. A string, defaults to `trusted`. One of:
+** `trusted`: the certificate must be valid, signed by a trusted CA, and match the server name set in the settings. The trusted CAs are the system ones, or only the CA file of the *CA path* setting when it is set.
+** `none`: no check at all. The communication is encrypted but anyone between SOGo and the server can read it. Only for tests or a self-signed certificate on a network you trust; prefer `trusted` with a *CA path*.
+** `legacy`: same as `none` for these three servers. Kept for consistency with the other settings.
+* *CA path*: a string, the absolute path of a PEM file with the CA certificate(s) to trust instead of the system ones, for example the CA of your self-signed certificates. Empty by default. Only used with `trusted`. The file must exist and be readable when the settings are saved.
 
 [CAUTION]
 ====
 With `None`, passwords are sent unencrypted. Only use it when SOGo and the server talk over a private network you trust.
+====
+
+[NOTE]
+====
+The mail accounts that users add themselves (external accounts) always use `trusted` with the system CAs: their servers must have a valid certificate.
 ====
 
 == Mail server
@@ -46,6 +56,8 @@ With `None`, passwords are sent unencrypted. Only use it when SOGo and the serve
 ** `login`: the IMAP `LOGIN` command, supported by every IMAP server
 ** `plain`: SASL `AUTHENTICATE PLAIN`
 ** `xoauth2`: SASL `AUTHENTICATE XOAUTH2`, for OAuth2 tokens
+* *SOGO_D_IMAP_CHECK_CERT*: defaults to `trusted`. See <<Connection settings>>.
+* *SOGO_D_IMAP_CA_PATH*: empty by default. See <<Connection settings>>.
 
 [WARNING]
 ====
@@ -112,6 +124,8 @@ The following settings are only used if `SOGO_D_MAIL_FILTERING_TYPE` is `sieve`.
 ** `None`: the mechanism offered by the server is used
 ** `plain`: SASL `PLAIN`
 ** `xoauth2`: SASL `XOAUTH2`, for OAuth2 tokens
+* *SOGO_D_SIEVE_CHECK_CERT*: defaults to `trusted`. See <<Connection settings>>.
+* *SOGO_D_SIEVE_CA_PATH*: empty by default. See <<Connection settings>>.
 * *SOGO_D_SIEVE_FOLDER_ENCODING* (NOT IMPLEMENTED): a string, `utf-7` or `utf-8`, defaults to `utf-7`. The encoding of the folder names written in Sieve scripts
 (e.g. in a "move to folder" filter). It must match what your mail server expects.
 
@@ -178,6 +192,8 @@ The following settings are only used if `SOGO_D_NOTIFY_ENABLED` is True. They wo
 ** `plain`: SASL `PLAIN`, with the user's credentials
 ** `xoauth2`: SASL `XOAUTH2`, for OAuth2 tokens
 ** `oauthbearer`: SASL `OAUTHBEARER`, for OAuth2 tokens
+* *SOGO_D_SMTP_CHECK_CERT*: defaults to `trusted`. See <<Connection settings>>.
+* *SOGO_D_SMTP_CA_PATH*: empty by default. See <<Connection settings>>.
 
 [WARNING]
 ====

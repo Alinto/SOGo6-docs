@@ -65,7 +65,13 @@ SOGo 6 will handle the table creation at init and also updating them if needed a
 * **SOGO_P_DB_PASS**: string, password. E.g. "password".
 * **SOGO_P_DB_HOST**: string, hostname or IP of the database. E.g: "my-db", "127.0.0.1".
 * **SOGO_P_DB_PORT**: int, port of the database. E.g. 5432
-* **SOGO_P_DB_SSL**: bool, use ssl   *_NOT IMPLEMENTED YET_*
+* **SOGO_P_DB_SSL**: bool, defaults to false.
+** false: TLS is used only if the server offers it, and the certificate is never checked.
+** true: TLS is required. The certificate is checked according to SOGO_P_DB_CHECK_CERT.
+* **SOGO_P_DB_CHECK_CERT**: string, defaults to "trusted". When SOGO_P_DB_SSL is true, how SOGo checks the database certificate:
+** "trusted": the certificate must be valid, signed by a trusted CA, and match SOGO_P_DB_HOST.
+** "none" or "legacy": no check. The communication is encrypted but anyone between SOGo and the database can read it.
+* **SOGO_P_DB_CA_PATH**: string, empty by default. Absolute path of a PEM file with the CA certificate(s) to trust, e.g. the CA of a self-signed certificate. Only used with "trusted". With PostgreSQL it replaces the system CAs; with MySQL/MariaDB it is added to them.
 * **SOGO_P_DB_ENC**: string, default to "utf8". Encoding of the database 
 
 == Database table's name

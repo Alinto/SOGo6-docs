@@ -207,11 +207,11 @@ carried over.
 ** "None": Will only use plain (unencrypted) communication
 ** "SSL/TLS": Will only use encrypted communication
 ** "StartTLS": Will start in plain mode, then negotiate an encrypted communication with the StartTLS command
-* *US_LDAP_CHECK_CERT*: In case of SSL or startTLS, if sogo must check the certificate or not.
-** "trusted": the certificate must be trusted (by a CA or add your cert path to US_LDAP_CA_PATH)
-** "legacy": (NOT RECOMMANDED) Let the python-ldap client default value about cert
-** "none": No verification at all.
-* *US_LDAP_CA_PATH*: Path to your cert
+* *US_LDAP_CHECK_CERT*: With "SSL/TLS" or "StartTLS", how SOGo checks the LDAP server certificate. Defaults to "trusted".
+** "trusted": the certificate must be valid, signed by a trusted CA, and match US_LDAP_HOSTNAME. The trusted CAs are the system ones, or only the file of US_LDAP_CA_PATH when it is set.
+** "legacy": (NOT RECOMMENDED) SOGo sets nothing: the defaults of the LDAP client library apply (`TLS_REQCERT` in `ldap.conf`).
+** "none": no check at all. The communication is encrypted but anyone between SOGo and the server can read it.
+* *US_LDAP_CA_PATH*: Absolute path of a PEM file with the CA certificate(s) to trust instead of the system ones (e.g. the CA of a self-signed certificate). Only used with "trusted". The file must exist and be readable when the settings are saved.
 
 === Admin Bind
 
@@ -380,7 +380,13 @@ enable the password update feature.
 * *US_DB_PASS*: String, the password.
 * *US_DB_HOST*: String, the hostname of the server.
 * *US_DB_PORT*: Integer, the port of your database. Defaults to 5432.
-* *US_DB_ENCRYPTION* (NOT IMPLEMENTED YET): Boolean, defaults to false. Set to true if your database uses SSL.
+* *US_DB_ENCRYPTION*: Boolean, defaults to false.
+** false: TLS is used only if the server offers it, and the certificate is never checked.
+** true: TLS is required. The certificate is checked according to US_DB_CHECK_CERT.
+* *US_DB_CHECK_CERT*: When US_DB_ENCRYPTION is true, how SOGo checks the database certificate. Defaults to "trusted".
+** "trusted": the certificate must be valid, signed by a trusted CA, and match US_DB_HOST.
+** "none" or "legacy": no check. The communication is encrypted but anyone between SOGo and the database can read it.
+* *US_DB_CA_PATH*: Absolute path of a PEM file with the CA certificate(s) to trust, e.g. the CA of a self-signed certificate. Only used with "trusted". With PostgreSQL it replaces the system CAs; with MySQL/MariaDB it is added to them. The file must exist and be readable when the settings are saved.
 * *US_DB_ENCODING*: String, defaults to 'utf8'. The encoding of your database.
 
 === Columns
