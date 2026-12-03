@@ -26,7 +26,7 @@ Several settings below set how SOGo connects to a server. They work the same for
 ** `None`: plain (unencrypted) communication
 ** `SSL/TLS`: encrypted communication from the start (implicit TLS), usually on ports 993 (IMAP) and 465 (SMTP)
 ** `StartTLS`: starts in plain mode, then negotiates an encrypted communication with the STARTTLS command, usually on ports 143 (IMAP), 4190 (Sieve) and 587 (SMTP)
-* *Authentication mechanism*: how the credentials are sent. The values allowed differ by server, see each server below.
+* *Authentication mechanism*: how the credentials are sent. The values allowed differ by server, see each server below. The case does not matter (`PLAIN`, `Plain` and `plain` are the same).
 * *Certificate check*: with `SSL/TLS` or `StartTLS`, how SOGo checks the server certificate. A string, defaults to `trusted`. One of:
 ** `trusted`: the certificate must be valid, signed by a trusted CA, and match the server name set in the settings. The trusted CAs are the system ones, or only the CA file of the *CA path* setting when it is set.
 ** `none`: no check at all. The communication is encrypted but anyone between SOGo and the server can read it. Only for tests or a self-signed certificate on a network you trust; prefer `trusted` with a *CA path*.

@@ -464,21 +464,48 @@ Being an Address Book means users will:
 it and use the proper algorithm. This means you can have different algorithms in your User Source if the scheme is prepended. If this is not the case, set this value to the proper algorithm.
 The supported algorithms and values are listed below. With LDAP, this parameter is only used when updating a password if your server does not support the https://www.rfc-editor.org/rfc/rfc3062.html[Password Modify Extended Operation].
 
+The value is case-insensitive (`SHA256.HEX` and `sha256.hex` are the same).
+
+**Recommended** for a new User Source (slow, salted, made for passwords):
+
+* `argon2id` (best choice), `argon2i`
+* `blf-crypt` (bcrypt, `$2a$`/`$2b$`/`$2y$` hashes). bcrypt only uses the first 72 bytes of a password.
+* `sha512-crypt`, `sha256-crypt` (`$6$`/`$5$` hashes)
+* `pbkdf2` (the `$1$<salt>$<rounds>$<hash>` format written by SOGo and Dovecot)
+
+Checking a password with these takes around 0.1 to 0.5 second, by design: it is what makes them resistant to brute force.
+
+[WARNING]
+====
+The other algorithms are **not safe**. They are only supported so that SOGo 6 can read an existing database (for example one used with SOGo 5).
+Do not choose them for a new User Source, and plan to move your users to a recommended algorithm.
+SOGo logs a warning when a User Source using one of them is saved.
+
+[cols="1,2"]
+|===
+|Algorithm |Why it is not safe
+
+|`plain`, `none` |passwords stored in clear text
+|`sym-aes-128-cbc` |reversible encryption: anyone with the key reads every password (needs US_SIM_KEY_TYPE and US_SIM_KEY_VALUE)
+|`crypt` |depends on each stored hash: SOGo reads the format from the hash (`$2y$` bcrypt, `$6$`, `$5$`, `$1$`, or DES without prefix, where only the first 8 characters count). Set the real algorithm (`blf-crypt`, `sha512-crypt`) when all hashes use one. `$y$` (yescrypt) is not supported
+|`md5`, `ldap-md5`, `sha`, `sha256`, `sha512`, `cram-md5` |unsalted fast hashes, cracked in seconds
+|`smd5`, `ssha`, `ssha256`, `ssha512` |salted but fast hashes, weak against brute force
+|`md5-crypt` |too fast for today's hardware
+|`scram-sha-1`, `scram-sha-256` |SCRAM secrets (Dovecot): PBKDF2 with few iterations by default (4096). Keep them only if your IMAP server needs SCRAM authentication
+|===
+====
+
+`md5`, `ldap-md5`, `sha`, `sha256`, `sha512` and the salted `smd5`, `ssha`, `ssha256`, `ssha512` store a base64 digest; add `.hex` for a hex digest (e.g. `sha256.hex`, `ssha.hex`).
+In the scheme prepended to a stored password (`{...}`), SOGo also understands `.b64` / `.base64` and the names written by SOGo 5 or Dovecot:
+`+{CLEARTEXT}+`, `+{PLAIN-MD5}+` (hex MD5), `+{ARGON2}+`, `+{SHA1}+`, `+{DES-CRYPT}+`, and `+{MD5}+` when it holds an MD5-CRYPT hash (`$1$...`, Dovecot).
+
 [NOTE]
 ====
-Currently supported algorithms. Note that some of them are here for legacy reasons and are not recommended:
-
-* 'none', 'plain',
-* 'crypt',
-* 'md5','md5-crypt',
-* 'smd5', 'cram-md5', 'ldap-md5',
-* 'sha', 'sha.hex'
-* 'sha256', 'sha256-crypt', 'ssha256', 'sha256.hex',
-* 'sha512', 'sha512-crypt', 'ssha512', 'sha512.hex',
-* 'blf-crypt',
-* 'PBKDF2',
-* 'argon2i', 'argon2id'
+Sharing the SQL table with Dovecot: every scheme `doveadm pw` writes is supported, except Dovecot's `+{CRAM-MD5}+` / `+{HMAC-MD5}+` (a Dovecot-specific format, disabled by default since Dovecot 2.4) and `$y$` yescrypt in `+{CRYPT}+`. A user with such a hash cannot log in to SOGo: an error is logged.
 ====
+
+* *US_SIM_KEY_TYPE*: Only with `sym-aes-128-cbc`. Where the AES key is: `path` (a file, like the SOGo 5 `keyPath`), `env` (an environment variable) or `plain` (in this setting).
+* *US_SIM_KEY_VALUE*: Only with `sym-aes-128-cbc`. The file path, the variable name or the key itself, according to US_SIM_KEY_TYPE.
 
 **ADDRESS BOOK**
 
