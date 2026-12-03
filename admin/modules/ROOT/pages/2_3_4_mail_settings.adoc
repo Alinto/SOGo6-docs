@@ -129,10 +129,21 @@ The following settings are only used if `SOGO_D_MAIL_FILTERING_TYPE` is `sieve`.
 * *SOGO_D_SIEVE_FOLDER_ENCODING* (NOT IMPLEMENTED): a string, `utf-7` or `utf-8`, defaults to `utf-7`. The encoding of the folder names written in Sieve scripts
 (e.g. in a "move to folder" filter). It must match what your mail server expects.
 
-Scripts set by the admin (NOT IMPLEMENTED):
+Scripts set by the admin:
 
-* *SOGO_D_SIEVE_HEADER* (NOT IMPLEMENTED): a string, a Sieve script added at the top of every user's script.
-* *SOGO_D_SIEVE_FOOTER* (NOT IMPLEMENTED): a string, a Sieve script added at the bottom of every user's script.
+* *SOGO_D_SIEVE_HEADER*: a string, a Sieve script put **before** the rules of every user (e.g. server-wide spam rules).
+* *SOGO_D_SIEVE_FOOTER*: a string, a Sieve script put **after** the rules of every user.
+
+[NOTE]
+====
+These two scripts are written as is (raw Sieve), so they can use any extension your Sieve server supports (`spamtest`, `include :global`, `variables`...).
+
+* Their `require` commands are merged with the ones of the user rules into a single `require` at the top of each user's script.
+* When saved, SOGo only checks their structure (closed strings, comments and `text:` blocks, balanced `{ }`, `[ ]`, `( )`). The Sieve server checks the commands when a user's script is uploaded: an error then names these settings. If they need an extension the server does not enable, the upload fails with that extension's name (the scripts are never left out).
+* A `stop` in the header ends the processing: the user's rules are skipped for that mail.
+* A user's script is (re)written when they save their filters, vacation, forward or notification settings. After changing these two settings, existing users get the new version the next time their script is written.
+====
+
 * *SOGO_D_SIEVE_FIRST_FILTER* (NOT IMPLEMENTED): a string, a Sieve script set for new users.
 
 === Vacation
