@@ -71,14 +71,14 @@ A path below the root targets a resource of the tree of the account of the reque
   /dav/<account>/                    DavPrincipalResource        members: the two homes
   /dav/<account>/Calendar/           DavCalendarHomeResource     members: the calendars
   /dav/<account>/Calendar/<name>/    DavCalendarResource         calendar, read only, members: its objects
-  /dav/<account>/Calendar/<name>/<key>.ics
+  /dav/<account>/Calendar/<name>/<uid>.ics
                                      DavCalendarObjectResource   calendar object, read only
   /dav/<account>/Contacts/           DavAddressBookHomeResource  home of the address books
 ----
 
 * `<account>` is the Basic login, followed by `!<alias>` for an account signed in with an alias (see <<account-alias>>).
 * `<name>` is `personal` for the default calendar (`DAV_DEFAULT_COLLECTION`), the key of the calendar otherwise (see <<calendars>>).
-* `<key>` is the key of a calendar object (see <<calendar-objects>>).
+* `<uid>` is the UID of a calendar object (see <<calendar-objects>>).
 
 *DavPath* is the only class knowing the layout of the URLs: it builds the paths of an account and normalizes the paths of the requests. *DavResourceResolver* finds the resource of a path and builds `InterfaceDavCalendar`; any other path, of another account included, is answered 404, which does not disclose whether the account exists.
 
@@ -102,13 +102,13 @@ Properties: `displayname`, `calendar-description` and the Apple `calendar-color`
 [[calendar-objects]]
 === Calendar objects
 
-A calendar object holds the rows of one UID as the calendar module stores them (RFC 4791 section 4.1): a recurring master with its detached occurrences, a single event, a task, or the occurrences of an invitation to some occurrences only. `InterfaceDavCalendar` calls it an event, as the calendar module does. Its path is `<key>.ics`, `<key>` being the key of its first row, the one the REST API uses: the master, or the first occurrence without master. The key of a detached occurrence whose master exists names no object: 404.
+A calendar object holds the rows of one UID as the calendar module stores them (RFC 4791 section 4.1): a recurring master with its detached occurrences, a single event, a task, or the occurrences of an invitation to some occurrences only. `InterfaceDavCalendar` calls it an event, as the calendar module does. Its path is `<uid>.ics`, `<uid>` being its UID, the name Thunderbird and DAVx5 give the objects they create: the server cannot choose the name of an object a client creates (RFC 4791 section 5.3.2), and the UID names it without storing anything. A `%` and a `/` of a UID are written `%25` and `%2F` in the name, `DavPath` decoding them back: a path reaches the server percent-decoded, and a `/` would read as a new segment. The key of a row, the one the REST API uses, names no object: 404. The objects of a calendar migrated from SOGo 5 are renamed when their `c_name` is not `<uid>.ics`, which makes the clients sync them again.
 
 A series shortened or made non-recurring leaves its detached occurrences in the database. The listings do not show them, but the rows of an object are written as they are stored, like in an export: the clients show them until they are deleted. The rows are not filtered: for a shortened series, the expansion, in UTC, cannot tell them for sure from the occurrences of a series imported with a time zone, which must not be lost.
 
 The rows are read with the listings of the calendar module, `ModuleCalendar.get_all_events` and `get_all_tasks`, as stored (`expand=False`), for one calendar:
 
-* *Objects named by their keys* (GET, PROPFIND on an object, `calendar-multiget`) - the rows of the keys are read (`event_keys`), then the rows of their UIDs (`uids`), by batches of 200 keys: a client syncing a large calendar by small batches never reads the whole calendar, and a body naming thousands of hrefs never builds one huge query.
+* *Objects named by their UIDs* (GET, PROPFIND on an object, `calendar-multiget`) - the rows of the UIDs are read (`uids`), by batches of 200 UIDs: a client syncing a large calendar by small batches never reads the whole calendar, and a body naming thousands of hrefs never builds one huge query.
 * *The objects of a calendar* (PROPFIND with `Depth: 1`) - the rows of the calendar are read at once, then grouped by UID.
 
 What is read is kept for the request: an allprop on a calendar reads the database once, whatever the number of its objects.

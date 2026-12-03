@@ -302,7 +302,7 @@ An event or a task can carry properties `CalEvent` does not model, as the descri
 
 The organizer is always set by the caller (interface) as a `CalOrganizer` object. The module never constructs organizer identity.
 
-`get_all_events` and `get_all_tasks` enforce a maximum date range (configurable via `CalendarConst`). With `expand=False` they return the rows as stored, recurring masters with their RRULE next to their detached occurrences; `event_keys` and `uids` restrict the rows read to the given event keys or UIDs (used by the DAV server, see xref:dav.adoc[]).
+`get_all_events` and `get_all_tasks` enforce a maximum date range (configurable via `CalendarConst`). With `expand=False` they return the rows as stored, recurring masters with their RRULE next to their detached occurrences; `event_keys` and `uids` restrict the rows read to the given event keys or UIDs (the DAV server reads by UIDs, see xref:dav.adoc[]; `event_keys` has no caller left).
 
 == iMIP
 
