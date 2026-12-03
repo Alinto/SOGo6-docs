@@ -171,6 +171,8 @@ Reminders are materialized in `sogo6_calendar_reminders` with a pre-computed `tr
 
 `GET /reminders?method=popup&lookahead=30` returns active reminders with event context (title, location, dates, `dates_with_tz`).
 
+A reminder is a number of minutes before the start (`CalReminder.minutes_before`). `CalEventDeserializerIcal` converts the TRIGGER of a VALARM into it: a duration as is, a date (`VALUE=DATE-TIME`) as the minutes it lies before the start, another type as 0. `RELATED=END` is not read: the duration is taken from the start. On a series, a TRIGGER at a date becomes an offset from the start: it fires before each occurrence, not once. The action is kept; the other properties of a VALARM (`DESCRIPTION`, `REPEAT` and `DURATION`, `ACKNOWLEDGED`, `UID`, the X-*) are not.
+
 == External calendars
 
 External ICS subscriptions are stored as `CalCalendar` rows with `source_type=ics` and sync metadata in `sync_config` JSON (url, username, password, etag, last_sync, sync_interval_minutes, sync_status). Events are mirrored into `sogo6_calendar_events` by `SyncEngine` via `CalendarSourceIcsMirror`. Write restrictions on ICS calendars are enforced by `CalendarAclEngine`, not by the source layer.
