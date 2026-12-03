@@ -157,6 +157,20 @@ meaning every mail gets an auto-reply.
 With a 0-day delay, two auto-replying mailboxes can answer each other endlessly. Keep this setting False unless you have a reason.
 ====
 
+* *SOGO_D_VACATION_TEMPLATE_SUBJECT*: a string, empty by default. Subject proposed to users for their auto-reply.
+* *SOGO_D_VACATION_TEMPLATE_TEXT*: a string, empty by default. Text proposed to users for their auto-reply
+(e.g. a greeting, the company signature, a phone number for urgent matters).
+
+The templates pre-fill the vacation form while the user's own subject or text is empty. The user can change
+them freely; they are never added to the message the user saved. `%{username}` is replaced by the user's full
+name (their login when it has none).
+
+[NOTE]
+====
+Changing a template only changes what users who have no subject or text of their own will see.
+Messages already saved by users are not updated.
+====
+
 === Forward
 
 * *SOGO_D_FORWARD_ENABLED*: boolean, defaults to True. Allow users to forward their incoming mails to other addresses.
