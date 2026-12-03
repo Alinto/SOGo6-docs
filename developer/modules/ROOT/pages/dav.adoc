@@ -71,14 +71,14 @@ A path below the root targets a resource of the tree of the account of the reque
   /dav/<account>/                    DavPrincipalResource        members: the two homes
   /dav/<account>/Calendar/           DavCalendarHomeResource     members: the calendars
   /dav/<account>/Calendar/<name>/    DavCalendarResource         calendar, read only, members: its objects
-  /dav/<account>/Calendar/<name>/<uid>.ics
+  /dav/<account>/Calendar/<name>/<object>
                                      DavCalendarObjectResource   calendar object, read only
   /dav/<account>/Contacts/           DavAddressBookHomeResource  home of the address books
 ----
 
 * `<account>` is the Basic login, followed by `!<alias>` for an account signed in with an alias (see <<account-alias>>).
 * `<name>` is `personal` for the default calendar (`DAV_DEFAULT_COLLECTION`), the key of the calendar otherwise (see <<calendars>>).
-* `<uid>` is the UID of a calendar object (see <<calendar-objects>>).
+* `<object>` is the name of a calendar object, the one its client gave it or its UID followed by `.ics` (see <<calendar-objects>>).
 
 *DavPath* is the only class knowing the layout of the URLs: it builds the paths of an account and normalizes the paths of the requests. *DavResourceResolver* finds the resource of a path and builds `InterfaceDavCalendar`; any other path, of another account included, is answered 404, which does not disclose whether the account exists.
 
@@ -102,14 +102,20 @@ Properties: `displayname`, `calendar-description` and the Apple `calendar-color`
 [[calendar-objects]]
 === Calendar objects
 
-A calendar object holds the rows of one UID as the calendar module stores them (RFC 4791 section 4.1): a recurring master with its detached occurrences, a single event, a task, or the occurrences of an invitation to some occurrences only. `InterfaceDavCalendar` calls it an event, as the calendar module does. Its path is `<uid>.ics`, `<uid>` being its UID, the name Thunderbird and DAVx5 give the objects they create: the server cannot choose the name of an object a client creates (RFC 4791 section 5.3.2), and the UID names it without storing anything. A `%` and a `/` of a UID are written `%25` and `%2F` in the name, `DavPath` decoding them back: a path reaches the server percent-decoded, and a `/` would read as a new segment. The key of a row, the one the REST API uses, names no object: 404. The objects of a calendar migrated from SOGo 5 are renamed when their `c_name` is not `<uid>.ics`, which makes the clients sync them again.
+A calendar object holds the rows of one UID as the calendar module stores them (RFC 4791 section 4.1): a recurring master with its detached occurrences, a single event, a task, or the occurrences of an invitation to some occurrences only. `InterfaceDavCalendar` calls it an event, as the calendar module does.
+
+Its name in the path is the one the client that created it gave it: the server cannot choose it (RFC 4791 section 5.3.2), and not every client takes the UID (DAVx5 for a UID that is not a valid file name, CalDav Synchronizer always). The calendar module keeps it in the column `object_name` of every row of the object (`CalEvent.object_name`, see xref:calendar.adoc[]); the objects are not written over DAV yet. An object created otherwise, by the REST API, an import or an invitation, is named after its UID when stored, `<uid>.ics`, the name Thunderbird and DAVx5 give the objects they create; a detached occurrence takes the name of its series. A `%` and a `/` of a name are written `%25` and `%2F`, `DavPath` decoding them back: a path reaches the server percent-decoded, and a `/` would read as a new segment. A name that does not end with `.ics`, the key of a row (the one the REST API uses), or the UID of an object its client named otherwise names no object: 404.
+
+Two objects of a calendar under the same name are listed as one: the database does not enforce the uniqueness of a name in a calendar, as the rows of an object share it, deleted rows keep it and MariaDB has no partial index; the write of an object will check it.
 
 A series shortened or made non-recurring leaves its detached occurrences in the database. The listings do not show them, but the rows of an object are written as they are stored, like in an export: the clients show them until they are deleted. The rows are not filtered: for a shortened series, the expansion, in UTC, cannot tell them for sure from the occurrences of a series imported with a time zone, which must not be lost.
 
 The rows are read with the listings of the calendar module, `ModuleCalendar.get_all_events` and `get_all_tasks`, as stored (`expand=False`), for one calendar:
 
-* *Objects named by their UIDs* (GET, PROPFIND on an object, `calendar-multiget`) - the rows of the UIDs are read (`uids`), by batches of 200 UIDs: a client syncing a large calendar by small batches never reads the whole calendar, and a body naming thousands of hrefs never builds one huge query.
-* *The objects of a calendar* (PROPFIND with `Depth: 1`) - the rows of the calendar are read at once, then grouped by UID.
+* *Objects named* (GET, PROPFIND on an object, `calendar-multiget`) - the rows of the names are read (`object_names`), by batches of 200 names: a client syncing a large calendar by small batches never reads the whole calendar, and a body naming thousands of hrefs never builds one huge query.
+* *The objects of a calendar* (PROPFIND with `Depth: 1`) - the rows of the calendar are read at once.
+
+The rows read are grouped by name, the master first: the name of an object is the one of its rows, no key nor UID is needed to find it.
 
 What is read is kept for the request: an allprop on a calendar reads the database once, whatever the number of its objects.
 
@@ -159,7 +165,7 @@ The report with which Thunderbird reads the objects whose entity tag changed (RF
 * *href* - an href naming no object of the calendar, of another account or the calendar itself included, gets its own 404 response.
 * *Depth* - ignored, as the report requires.
 
-With an `expand` element, `calendar-data` holds the instances of the object over its time range (RFC 4791 section 9.6.5), as the listings of the calendar module expand them (`expand=True`, with the `uids` of the objects named, read at once): one component per instance, the occurrences with their `RECURRENCE-ID`, every date in UTC. `CalObjectInstancesSerializerIcal` writes them without `RRULE`, `RDATE` nor `EXDATE`, which the occurrences of a listing keep for the REST API; their `RECURRENCE-ID` have the type of the `DTSTART` of the series, known from the rows of the object. An object without instance in the range gets its `calendar-data` in a 404 propstat: a VCALENDAR without component is not valid (RFC 5545 section 3.6).
+With an `expand` element, `calendar-data` holds the instances of the object over its time range (RFC 4791 section 9.6.5), as the listings of the calendar module expand them (`expand=True`, with the `object_names` of the objects named, read at once): one component per instance, the occurrences with their `RECURRENCE-ID`, every date in UTC. `CalObjectInstancesSerializerIcal` writes them without `RRULE`, `RDATE` nor `EXDATE`, which the occurrences of a listing keep for the REST API; their `RECURRENCE-ID` have the type of the `DTSTART` of the series, known from the rows of the object. An object without instance in the range gets its `calendar-data` in a 404 propstat: a VCALENDAR without component is not valid (RFC 5545 section 3.6).
 The range is limited as the one of a listing (`MAX_EVENT_FETCH_DAYS`, 400 beyond). A listing keeps both bounds of the range, and every occurrence of a task without due date since the first one: `InterfaceDavCalendar` keeps the instances that overlap the range as RFC 4791 section 9.9 defines it, its end excluded. An event ending at the start of the range or starting at its end, and a task without due date starting before the range, are not answered.
 The elements restricting the components or the properties (`comp`, `prop`, `limit-recurrence-set`) are ignored.
 
@@ -167,7 +173,7 @@ The elements restricting the components or the properties (`comp`, `prop`, `limi
 
 The report that lists the objects a filter selects in a calendar (RFC 4791 section 7.8): every object, the events or the tasks, over a time range or not. It answers the properties, `calendar-data` and `expand` as `calendar-multiget` does. On a calendar object, it answers the object itself when the filter selects it.
 
-* *Time range* - an object is answered when one of its components overlaps the range as RFC 4791 section 9.9 defines it, a series when one of its occurrences does: they are read from the listing of the calendar module (`expand=True`), by slices of its range (`MAX_EVENT_FETCH_DAYS`), ten at most, from the start of the range or, when it is open, from the first row of the series. The series not found in them, sparse ones or whose occurrences are removed, are then read over the rest of the range at once: a listing given `uids` has no limit of range, the UIDs bound what it reads. An open end stops where the calendar module stops expanding the series starting last (`MAX_RRULE_EXPANSION_YEARS`). Without time range, every series is answered, without reading its occurrences.
+* *Time range* - an object is answered when one of its components overlaps the range as RFC 4791 section 9.9 defines it, a series when one of its occurrences does: they are read from the listing of the calendar module (`expand=True`), by slices of its range (`MAX_EVENT_FETCH_DAYS`), ten at most, from the start of the range or, when it is open, from the first row of the series. The series not found in them, sparse ones or whose occurrences are removed, are then read over the rest of the range at once: a listing given `object_names` has no limit of range, the names bound what it reads. An open end stops where the calendar module stops expanding the series starting last (`MAX_RRULE_EXPANSION_YEARS`). Without time range, every series is answered, without reading its occurrences.
 * *Dates in UTC* - the dates are compared as the calendar module stores them, UTC instants, all-day events included (see xref:calendar.adoc[]): the time range of the request is in UTC (RFC 4791 section 9.9), and no time zone is applied. The `timezone` of the request, which reads the floating dates of the objects (RFC 4791 section 9.8), is checked but not used: SOGo stores no floating date. A `timezone` that is not one VCALENDAR with one VTIMEZONE is refused with `CALDAV:valid-calendar-data`.
 * *Depth* - without it, or with 0, the report targets the calendar alone, which no filter selects: no object is answered. Clients send `Depth: 1`. On a calendar object, the report answers the object itself. A value other than `0`, `1` or `infinity` is answered 400, as for PROPFIND.
 
@@ -218,7 +224,7 @@ SOGo 5 served DAV under `/SOGo/dav/`. DAVx5 and the Apple clients compare the hr
 
 The `principal-URL` follows the root and the alias, where RFC 3744 section 4.2 asks for a single one per principal. The deviation is assumed: a client sees only the URLs of the tree it was set up on, and the ACL requests, which identify principals by URL, are not served. Serving them will require comparing principal URLs regardless of their root and alias.
 
-The login in the account segment, the names of the calendars other than `personal` and the names of the objects depend on the data kept by the migration.
+The login in the account segment and the names of the calendars other than `personal` depend on the data kept by the migration. The names of the objects are kept when the migration copies the `c_name` of SOGo 5 into `object_name`; otherwise an object whose `c_name` is not `<uid>.ics` changes its name, and the clients sync it again.
 
 [[xml]]
 == XML protocol
