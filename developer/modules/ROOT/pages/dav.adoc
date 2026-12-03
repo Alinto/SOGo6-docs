@@ -52,7 +52,7 @@ The DAV server follows the layers of the other entry points (xref:1_4_archi_inte
 | Path | Behaviour
 
 | `/dav/` and below, `/SOGo/dav/` and below
-| The methods a DAV client may send (`DAV_RECOGNIZED_METHODS`, `app/dav/DavConst.py`) go to the dispatcher. The methods served (`DAV_SERVED_METHODS`) go to their handler, the other ones, as PUT while the calendars are read only, are answered 405 with the methods of the resource. Any other method is answered 501 (RFC 9110 section 15.6.2).
+| The methods a DAV client may send (`DAV_RECOGNIZED_METHODS`, `app/dav/DavConst.py`) go to the dispatcher. The methods served (`DAV_SERVED_METHODS`) go to their handler, the other ones, as PUT while the calendar objects are not written, are answered 405 with the methods of the resource. Any other method is answered 501 (RFC 9110 section 15.6.2).
 
 | `/.well-known/caldav`, `/.well-known/carddav`
 | 301 to `/dav/` whatever the method (RFC 6764 section 5), with `Cache-Control: no-cache`.
@@ -72,7 +72,7 @@ A path below the root targets a resource of the tree of the account of the reque
   /dav/<account>/Calendar/           DavCalendarHomeResource     members: the calendars
   /dav/<account>/Calendar/<name>/    DavCalendarResource         calendar, read only, members: its objects
   /dav/<account>/Calendar/<name>/<object>
-                                     DavCalendarObjectResource   calendar object, read only
+                                     DavCalendarObjectResource   calendar object, read or deleted
   /dav/<account>/Contacts/           DavAddressBookHomeResource  home of the address books
 ----
 
@@ -97,7 +97,7 @@ The home lists the calendars owned by the user, whatever their source (local, IC
 
 The default calendar is `personal`, as on SOGo 5: DAVx5 and the Apple clients read the home at each sync, and a calendar found under another name would be deleted and created again on the device. A request may also name it by its key.
 
-Properties: `displayname`, `calendar-description` and the Apple `calendar-color` when set, `getctag` (see <<tags>>), `supported-calendar-component-set` (`VEVENT`, `VTODO`), `calendar-timezone` (the VTIMEZONE written by `CalCalendarTimezoneSerializerIcal` of the calendar module, UTC for an unknown time zone), the privileges `read` and `read-free-busy` (RFC 3744, RFC 4791 section 6.1.1): the calendars are not written over DAV yet, clients show them read only, and `supported-report-set`, the reports served (`DAV_CALENDAR_REPORTS`, see <<reports>>).
+Properties: `displayname`, `calendar-description` and the Apple `calendar-color` when set, `getctag` (see <<tags>>), `supported-calendar-component-set` (`VEVENT`, `VTODO`), `calendar-timezone` (the VTIMEZONE written by `CalCalendarTimezoneSerializerIcal` of the calendar module, UTC for an unknown time zone), the privileges `read` and `read-free-busy` (RFC 3744, RFC 4791 section 6.1.1; the calendars are not written over DAV yet, but for the deletion of an object, served without the privilege `unbind` announced: clients show them read only), and `supported-report-set`, the reports served (`DAV_CALENDAR_REPORTS`, see <<reports>>).
 
 [[calendar-objects]]
 === Calendar objects
@@ -145,7 +145,13 @@ A multistatus, 207 in `application/xml`: one response for the resource of the pa
 
 GET answers the content of a calendar object, with its `ETag`, the same as its `getetag`. A GET on a collection is answered 405 (RFC 4918 section 9.4 leaves it to the server). HEAD is answered as GET, the WSGI layer dropping the body.
 
-OPTIONS lists in `Allow` the methods of the resource of the path: `ACL, OPTIONS, PROPFIND, REPORT` on a collection, plus `GET, HEAD` on a calendar object.
+OPTIONS lists in `Allow` the methods of the resource of the path: `ACL, OPTIONS, PROPFIND, REPORT` on a collection, plus `DELETE, GET, HEAD` on a calendar object.
+
+=== DELETE
+
+DELETE removes a calendar object, answered 204 (RFC 4918 section 9.6), through the calendar module, as the REST API does: `InterfaceDavCalendar.delete_event` deletes the master of a series, which takes its detached occurrences along, a task, or each occurrence of an invitation to some occurrences only. The module checks the rights (a subscribed calendar is read only: 403) and propagates the deletion to the copies of the attendees when the user organizes the event. No iMIP message is sent, `calendar-auto-schedule` is not announced: a DAV client schedules by itself. An attendee deleting a copy removes it, without a reply to the organizer. A collection is not deleted: 405.
+
+The conditions of the request are checked against the entity tag of the resource (`DavHandler._check_conditions`, RFC 9110 section 13.1): an `If-Match` naming none of its tags, or an `If-None-Match` naming one, is answered 412 (`ERROR_DAV_PRECONDITION_FAILED`), so that a client deletes only the version it read. The entity tag is read before the deletion, without lock: a write between the two is not seen. The `If` header of WebDAV (RFC 4918 section 10.4) is not evaluated: the CalDAV clients condition their writes with `If-Match`.
 
 === ACL
 
@@ -154,7 +160,7 @@ The rights come from the shares of SOGo and are never written over DAV: no user 
 ----
 <D:error xmlns:D="DAV:"><D:need-privileges><D:resource><D:href>/dav/alice@example.org/Calendar/personal/</D:href><D:privilege><D:write-acl /></D:privilege></D:resource></D:need-privileges></D:error>
 ----
-Its `DAV` header announces `calendar-access`, without which the Apple clients refuse to add an account. The class promises every requirement of CalDAV (RFC 4791 sections 2 and 5.1), of which a gap is accepted until the calendars are written over DAV: they are read only. The properties of WebDAV ACL but the privileges (`acl`, `owner`, `acl-restrictions`, `inherited-acl-set`, `principal-collection-set`) and their reports (RFC 3744), the collations of `text-match` and `limit-recurrence-set` are not served either.
+Its `DAV` header announces `calendar-access`, without which the Apple clients refuse to add an account. The class promises every requirement of CalDAV (RFC 4791 sections 2 and 5.1), of which a gap is accepted until the calendar objects are written over DAV: they are only deleted. The properties of WebDAV ACL but the privileges (`acl`, `owner`, `acl-restrictions`, `inherited-acl-set`, `principal-collection-set`) and their reports (RFC 3744), the collations of `text-match` and `limit-recurrence-set` are not served either.
 The Apple clients also refuse to send a password without TLS, on the local machine included.
 
 === REPORT calendar-multiget
