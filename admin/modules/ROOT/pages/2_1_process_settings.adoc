@@ -140,7 +140,7 @@ If you change the value just like that, all those data will be lost. To change t
 
 * Stop SOGo 6
 * Use the script tool to update the secret value
-* Update `SOGO_AES_ENC_KEY` in your ENV
+* Update `SOGO_AES_ENC_KEY` in `process.conf` (or in the environment, which has priority)
 * Restart SOGo 6
 
 == Init
