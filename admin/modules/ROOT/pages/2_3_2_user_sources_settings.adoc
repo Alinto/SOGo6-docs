@@ -201,7 +201,7 @@ carried over.
 
 === Basic
 
-* *US_LDAP_HOSTNAME*: A string, the hostname or IP of your LDAP server.
+* *US_LDAP_HOSTNAME*: A string, the hostname or IP of your LDAP server. For replicas, give several separated by spaces or commas (e.g. "ldap1.example.org ldap2.example.org"): SOGo tries them in this order and uses the first one that answers. US_LDAP_PORT, US_LDAP_ENCRYPTION and the certificate settings apply to all of them. Do not put a URL (`ldap://...`) here.
 * *US_LDAP_PORT*: An integer, the port of your LDAP server. Defaults to 389.
 * *US_LDAP_ENCRYPTION*: Can be one of "None", "SSL/TLS" or "StartTLS". Mind the case:
 ** "None": Will only use plain (unencrypted) communication

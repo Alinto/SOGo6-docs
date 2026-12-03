@@ -13,7 +13,7 @@ They are flagged with *(UI only)*. Keep that in mind if your users can reach the
 
 == Modules
 
-* *SOGO_D_MODULE_ACCESS* *(UI only)*: a list of strings, defaults to `['mail', 'calendar', 'contact']`. The modules users can access. Each value is one of:
+* *SOGO_D_MODULE_ACCESS*: a list of strings, defaults to `['mail', 'calendar', 'contact']`. The modules users can access. The API refuses the requests to a module that is not in the list (HTTP 403, error `S000021`). Each value is one of:
 ** `mail`
 ** `calendar`
 ** `contact`
@@ -21,6 +21,8 @@ They are flagged with *(UI only)*. Keep that in mind if your users can reach the
 [NOTE]
 ====
 A module that is not in the list is hidden from the sidebar and from the "create" shortcuts. E.g. `['mail', 'contact']` gives users a webmail with contacts but no calendar.
+
+For a calendar-only installation (`['calendar', 'contact']`), no IMAP server is needed. An SMTP server still is: calendar invitations and email reminders are sent with the SMTP settings.
 ====
 
 * *SOGO_D_EAS_ACCESS* (NOT IMPLEMENTED): boolean, defaults to False. Allow users to access their data with Exchange ActiveSync (EAS).
@@ -40,7 +42,7 @@ Remove a module from a list to enable the feature for it. E.g. `SOGO_D_FOLDER_DI
 the "Sharing" action is hidden and SOGo refuses any share request.
 * *SOGO_D_FOLDER_DISABLE_SHARING_ANY_AUTH*: a list of strings, defaults to `['mail', 'calendar', 'contact']`. Users cannot share the folders of the listed modules
 with "any authenticated user" (everybody who can log in to SOGo). Sharing with specific users is still possible if allowed by `SOGO_D_FOLDER_DISABLE_SHARING`.
-* *SOGO_D_FOLDER_DISABLE_EXPORT* *(UI only)*: a list of strings, defaults to `['mail', 'calendar', 'contact']`. Users cannot export the folders of the listed modules.
+* *SOGO_D_FOLDER_DISABLE_EXPORT*: a list of strings, defaults to `['mail', 'calendar', 'contact']`. Users cannot export the folders of the listed modules: the export requests are refused (HTTP 403).
 
 [WARNING]
 ====
