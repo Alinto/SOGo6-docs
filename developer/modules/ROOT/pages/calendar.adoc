@@ -298,6 +298,7 @@ The iCalendar texts come from outside: an imported file, a subscription, the inv
 * *Rules of the time zones* - `icalendar` computes the rules of a VTIMEZONE whose TZID is not an IANA name, as the ones of Outlook or Lotus, for each date of this time zone. `ParserIcal` checks them first. A RRULE recurs once a year, from 1601 at the earliest, the year Outlook starts them: on the date of its DTSTART, on a day of a month that exists, or on a day of the week, by its rank in the month or by the days of the month it is on, seven at most. EXRULE is not supported. A time zone has at most 100,000 characters, 200 STANDARD and DAYLIGHT components, 12 RRULE and 500 RDATE and EXDATE; a text, at most 100 of these time zones, 200 of their RRULE, and 20,000 dates whose TZID is not an IANA name, up to 2200. Otherwise the whole text is refused (`ERROR_CALENDAR_ICS_PARSE_FAILED`): without its time zone, its times would be wrong. The rules of an IANA name are not checked, `icalendar` uses the ones of the system.
 * *One text at a time* - `icalendar` keeps the time zones it does not know, by TZID, for the whole process. They are dropped after each text, so that a text never changes the times of another one. A lock keeps the threads of a process from parsing at the same time.
 * *No file* - the text is given as bytes: `icalendar` takes a string on one line for the path of a file.
+* *No control character* - a text holding a control character other than HTAB and its line breaks, which RFC 5545 forbids (section 3.1), is refused whole (`ERROR_CALENDAR_ICS_PARSE_FAILED`): `icalendar` keeps them, and PostgreSQL cannot store a NUL. This holds for every text, an imported file or a subscription as well as an object written over DAV.
 
 `ParserIcal` finds the VTIMEZONE in the lines of the text, then compares their number with the one of the components `icalendar` parsed: a text in which they differ is refused.
 
@@ -331,7 +332,7 @@ The organizer is always set by the caller (interface) as a `CalOrganizer` object
 
 Three iTIP methods (RFC 5546): REQUEST (invite), REPLY (accept/decline), CANCEL (delete). `ImipProcessor` handles inbound messages. `ImipBuilder` produces outbound `ImipMessage` objects. Actual email dispatch is deferred to the Celery agent.
 
-For local attendees, `CalendarSources.propagate()` mirrors the touched events from a `ScopeResult` to each attendee's writable calendar immediately, bypassing the email roundtrip.
+For local attendees, `CalendarSources.propagate()` mirrors the touched events from a `ScopeResult` to each attendee's writable calendar immediately, bypassing the email roundtrip. Only the organizer propagates: a new or changed event is copied, and its REQUEST sent by the REST API (`ImipBuilder.build_request`), when the owner of its calendar or the acting user organizes it (`CalendarUser.organizes`). An event someone else organizes, as an invitation a client stores in the calendar of an attendee, is written alone: its organizer has sent it. A deletion is copied and announced when the owner organizes the event: a delegate deleting the copy of an attendee does not cancel the meeting.
 
 === Inbound REPLY validation
 
