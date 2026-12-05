@@ -111,6 +111,8 @@ Two implementations: `CalendarSourceDb` (writable, DB-backed) and `CalendarSourc
 
 `RruleEngine.expand()` expands a recurring master into occurrences within a date window. Each generated occurrence carries the master's `recurrence_rule` so clients can display recurrence info.
 
+The dates given and returned are in UTC, but a series at a time is computed in the time zone of its event (`CalEvent.timezone`, converted by `DateTimeUtils.to_tz`), as RFC 5545 section 3.3.10 requires: a meeting on Mondays at 10:00 in Paris is at 09:00Z in winter and at 08:00Z in summer, and `BYDAY` names the local day, not the one in UTC. An all-day series is computed in UTC, where its days are stored at midnight. A series in the time zone `UTC`, the default of the REST API, is computed as before. `get_max_date()`, the end of a series in the database, follows the same rule.
+
 Override priority: when both an EXDATE and a detached override (RECURRENCE-ID) exist for the same slot, the override wins (RFC 5545 §3.8.4.4).
 
 === Recurrence exceptions and occurrences
