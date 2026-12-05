@@ -330,7 +330,7 @@ The organizer is always set by the caller (interface) as a `CalOrganizer` object
 
 `app/module/calendar/imip/`
 
-Three iTIP methods (RFC 5546): REQUEST (invite), REPLY (accept/decline), CANCEL (delete). `ImipProcessor` handles inbound messages. `ImipBuilder` produces outbound `ImipMessage` objects. Actual email dispatch is deferred to the Celery agent.
+Three iTIP methods (RFC 5546): REQUEST (invite), REPLY (accept/decline), CANCEL (delete). `ImipProcessor` handles inbound messages. `ImipBuilder` produces outbound `ImipMessage` objects. The REST interface sends them during the request with `ImipSender`, which is handed the mail module: one mail per recipient, a failure being logged without failing the request.
 
 For local attendees, `CalendarSources.propagate()` mirrors the touched events from a `ScopeResult` to each attendee's writable calendar immediately, bypassing the email roundtrip. Only the organizer propagates: a new or changed event is copied, and its REQUEST sent by the REST API (`ImipBuilder.build_request`), when the owner of its calendar or the acting user organizes it (`CalendarUser.organizes`). An event someone else organizes, as an invitation a client stores in the calendar of an attendee, is written alone: its organizer has sent it. A deletion is copied and announced when the owner organizes the event: a delegate deleting the copy of an attendee does not cancel the meeting.
 
