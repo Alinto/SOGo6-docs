@@ -97,7 +97,7 @@ The home lists the calendars owned by the user, whatever their source (local, IC
 
 The default calendar is `personal`, as on SOGo 5: DAVx5 and the Apple clients read the home at each sync, and a calendar found under another name would be deleted and created again on the device. A request may also name it by its key.
 
-Properties: `displayname`, `calendar-description` and the Apple `calendar-color` when set, `getctag` (see <<tags>>), `supported-calendar-component-set` (`VEVENT`, `VTODO`), `calendar-timezone` (the VTIMEZONE written by `CalCalendarTimezoneSerializerIcal` of the calendar module, UTC for an unknown time zone), the privileges `read` and `read-free-busy` (RFC 3744, RFC 4791 section 6.1.1; the objects are written without the privileges `write-content`, `bind` and `unbind` announced yet: clients show the calendars read only), and `supported-report-set`, the reports served (`DAV_CALENDAR_REPORTS`, see <<reports>>).
+Properties: `displayname`, `calendar-description` and the Apple `calendar-color` when set, `getctag` (see <<tags>>), `supported-calendar-component-set` (`VEVENT`, `VTODO`), `calendar-timezone` (the VTIMEZONE written by `CalCalendarTimezoneSerializerIcal` of the calendar module, UTC for an unknown time zone), `max-resource-size` (`MAX_EVENT_ICS_BYTES`, RFC 4791 section 5.2.5), the privileges (see <<privileges>>), and `supported-report-set`, the reports served (`DAV_CALENDAR_REPORTS`, see <<reports>>).
 
 [[calendar-objects]]
 === Calendar objects
@@ -159,13 +159,32 @@ PUT writes a calendar object from the VCALENDAR of a client (RFC 4791 section 5.
 * *Invitation* - an event someone else organizes, with the user among its attendees, takes the answer of the user (`ModuleCalendar.set_attendance_status`, as by the REST API, with the `SEQUENCE` received) and the reminders. The rest belongs to the organizer: the event received is compared with the one the server gives, and any other change is refused with 403 and `CALDAV:allowed-attendee-scheduling-object-change` (RFC 6638 section 3.2.2.1), but for the `X-` properties and the parameters of the participants, that clients rewrite and that are ignored. No reply is sent to the organizer by mail: the client does it. An answer to one occurrence of a series is refused with the other detached occurrences.
 * *Detached occurrences* - not written yet: 403 for a text holding one, or for a series that has some.
 
-The other refusals name their condition (see <<error-bodies>>): `CALDAV:supported-calendar-data` for a type other than `text/calendar` or a charset other than UTF-8 and US-ASCII (RFC 5545 section 6; a body without charset is read as UTF-8), `CALDAV:max-resource-size` for a body of more than `MAX_EVENT_ICS_BYTES` (1 MiB, in `CalendarConst`), `CALDAV:valid-calendar-data` for a text that is not iCalendar in its charset, holds a control character (see xref:calendar.adoc#ical-parsing[]) or has no UID, or a content the calendar module refuses (`CalEvent.validate`: an end before the start, an event of more than 24 hours or a day event of more than 14 days, a title, a location or a description over its length), `CALDAV:valid-calendar-object-resource` for several UIDs, or an event and a task together, and `CALDAV:no-uid-conflict`, with 409, for the UID of another object of the calendar or an object replaced by another UID. Its `DAV:href`, the object having this UID, is not written. A refusal for lack of rights, as in a subscribed calendar, names `DAV:need-privileges`, without the privilege. A `METHOD` is not refused. The property `CALDAV:max-resource-size` of the calendars, which announces the limit, is not served yet.
+The other refusals name their condition (see <<error-bodies>>): `CALDAV:supported-calendar-data` for a type other than `text/calendar` or a charset other than UTF-8 and US-ASCII (RFC 5545 section 6; a body without charset is read as UTF-8), `CALDAV:max-resource-size` for a body of more than `MAX_EVENT_ICS_BYTES` (1 MiB, in `CalendarConst`), `CALDAV:valid-calendar-data` for a text that is not iCalendar in its charset, holds a control character (see xref:calendar.adoc#ical-parsing[]) or has no UID, or a content the calendar module refuses (`CalEvent.validate`: an end before the start, an event of more than 24 hours or a day event of more than 14 days, a title, a location or a description over its length), `CALDAV:valid-calendar-object-resource` for several UIDs, or an event and a task together, and `CALDAV:no-uid-conflict`, with 409, for the UID of another object of the calendar or an object replaced by another UID. Its `DAV:href`, the object having this UID, is not written. A refusal for lack of rights, as in a subscribed calendar, names `DAV:need-privileges` (see <<privileges>>). A `METHOD` is not refused.
 
 === DELETE
 
 DELETE removes a calendar object, answered 204 (RFC 4918 section 9.6), through the calendar module, as the REST API does: `InterfaceDavCalendar.delete_event` deletes the master of a series, which takes its detached occurrences along, a task, or each occurrence of an invitation to some occurrences only. The module checks the rights (a subscribed calendar is read only: 403) and propagates the deletion to the copies of the attendees when the user organizes the event. No iMIP message is sent, `calendar-auto-schedule` is not announced: a DAV client schedules by itself. An attendee deleting a copy removes it, without a reply to the organizer. A collection is not deleted: 405.
 
 The conditions of the request are checked against the entity tag of the resource (`DavHandler._check_conditions`, RFC 9110 section 13.1): an `If-Match` naming none of its tags, or an `If-None-Match` naming one, is answered 412 (`ERROR_DAV_PRECONDITION_FAILED`), so that a client writes or deletes only the version it read. The entity tag is read before the write, without lock: a write between the two is not seen. The `If` header of WebDAV (RFC 4918 section 10.4) is not evaluated: the CalDAV clients condition their writes with `If-Match`.
+
+[#privileges]
+=== Privileges
+
+The privileges defined on a calendar (`supported-privilege-set`, RFC 3744 section 5.3) are `read`, which holds `read-free-busy` (RFC 4791 section 6.1.1), and `write`, which holds `write-properties`, `write-content`, `bind` and `unbind` (RFC 3744 section 3.2). The ones of the user (`current-user-privilege-set`, section 5.4) are written by `CalCalendarSerializerDavProps` from the permissions the calendar module resolves for the user (`CalCalendar.permissions`), without a rule of their own:
+
+[cols="1,3"]
+|===
+| Privilege | Granted when
+
+| `read`, `read-free-busy` | always: the calendars listed are the ones the user reads
+| `write-content` | the level `MODIFY` on one class of visibility at least
+| `bind` | the user creates in the calendar (`can_create`)
+| `unbind` | the user deletes in the calendar (`can_delete`)
+|===
+
+A calendar of the user is written: `read`, `read-free-busy`, `write-content`, `bind` and `unbind`; a subscribed calendar is read only. `write-properties` is never granted, nor `write`, which holds it: the properties of a calendar are not written yet. A client shows a calendar read only without one of them: Thunderbird looks for `write`, `write-content`, `write-properties` or `all`, and never clears by itself a calendar it has once shown read only.
+
+The calendar module checks the rights. When it refuses a write (`ERROR_CALENDAR_ACCESS_DENIED`), the resource written raises a `DavPrivilegeException` naming the privilege lacking and its resource, which the dispatcher writes in `DAV:need-privileges` (RFC 3744 section 7.1.1, appendix B): `bind` on the calendar for a PUT creating an object, `write-content` on the object for a PUT replacing it, `unbind` on the calendar for a DELETE.
 
 === ACL
 
