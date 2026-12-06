@@ -127,6 +127,10 @@ A recurring event can be modified at three granularity levels:
 
 Static processor. `process()` dispatches to `split_occurrence`, `split_series`, or standard update. Returns a `ScopeResult` carrying the resulting CalEvent and a `touched` list of `(CalEvent, EventAction)` pairs - all events that were modified/created/deleted on the organizer's calendar. The caller passes the `ScopeResult` to `CalendarSources.propagate()` which blindly replicates the touched list to each attendee (INSERT/UPDATE/DELETE) and syncs the attendee list.
 
+A standard update changing nothing but the `SEQUENCE` writes nothing and touches nothing: an event a calendar client sends back whole (see xref:dav.adoc[]) gets no new revision, which would make the answers to the current one obsolete.
+
+`process_attendee_edit()` applies the personal fields of an attendee, its reminders, on its copy, and refuses any change of the content of the organizer (`ERROR_CALENDAR_NOT_ORGANIZER`), but for the `SEQUENCE` and the `X-` properties a client rewrites in the copy it sends back, which are not kept, and for the answer of the attendee: `ModuleCalendar.update_event` applies it then with `set_attendance_status` (see _Applying a response_), answering the smaller of the `SEQUENCE` received and the one stored.
+
 === API examples
 
 All examples assume a weekly recurring event with key `evt-key`.
@@ -286,11 +290,11 @@ Each `CalCalendar` carries a transient `permissions` field populated at read tim
 
 == Repositories
 
-Repositories are the only classes that issue SQL. All queries use structured `Condition` objects - no string interpolation. `find_by_calendar` applies different SQL conditions for recurring vs non-recurring events.
+Repositories are the only classes that issue SQL. All queries use structured `Condition` objects - no string interpolation. `find_by_calendar` applies different SQL conditions for recurring vs non-recurring events, and reads more than 200 object names (`RepositoryEvent._VALUES_PER_READ`) by batches: a client naming thousands of objects never builds one huge query.
 
 == Serialization
 
-All serializers extend `Serializer[TIn, TOut]`, all deserializers extend `Deserializer[TIn, TOut]`. The `icalendar` library is used only in `*Ical.py` files, and its parser only in `ParserIcal` (see <<ical-parsing>>). `deserialize_with_update(origin, update)` merges a dict onto an existing CalEvent for partial updates.
+All serializers extend `Serializer[TIn, TOut]`, all deserializers extend `Deserializer[TIn, TOut]`. The `icalendar` library is used only in `*Ical.py` files, and its parser only in `ParserIcal` (see <<ical-parsing>>). `deserialize_with_update(origin, update)` merges a dict onto an existing CalEvent for partial updates. `CalObjectDeserializerIcal`, the reverse of `CalObjectSerializerIcal`, reads the VCALENDAR of one event and its modified occurrences, or of one task, refusing several UIDs or types, two series or two occurrences of one `RECURRENCE-ID` (`ERROR_CALENDAR_ICS_EVENTS_INVALID`), occurrences without recurring series, of a task, or more than `MAX_EVENT_ICS_OCCURRENCES` (`ERROR_CALENDAR_OCCURRENCES_NOT_SUPPORTED`). Its `deserialize_with_update` applies the VCALENDAR of an event sent back whole to its stored components: each component received on the stored one of its `RECURRENCE-ID`, a new occurrence on the series. A stored component keeps what the iCalendar does not hold - its key, calendar and name, its conference, the revision and the date of the last answer of each attendee, the order of its attendees, which the order of the `ATTENDEE` properties does not give, its organizer when the client names none - and the series the slots of its detached occurrences still received in its `EXDATE`. Another UID (`ERROR_CALENDAR_EVENT_DUPLICATE`), another type (`S000632`, `ERROR_CALENDAR_EVENT_TYPE_CHANGED`), or a series with detached occurrences whose start moves, their `RECURRENCE-ID` no longer naming the same slots, are refused.
 
 [[ical-parsing]]
 === Parsing the texts received
@@ -328,11 +332,13 @@ The organizer is always set by the caller (interface) as a `CalOrganizer` object
 
 `get_all_events` and `get_all_tasks` enforce a maximum date range (configurable via `CalendarConst`). With `expand=False` they return the rows as stored, recurring masters with their RRULE next to their detached occurrences; `object_names` restricts the rows read to the ones of the given objects, a master with its detached occurrences, none for an empty list (the DAV server reads by name, see xref:dav.adoc[]). The range is not limited for a search, or with `object_names`: they bound what is read.
 
+`get_all_events_overlapping` and `get_all_tasks_overlapping` answer the time ranges of the DAV server (RFC 4791 section 9.9), for one calendar: the end of the range excluded, a bound `None` open, an event without duration or a task without due date overlapping it when it starts in it (`CalEvent.overlaps`). With `expand`, they return the instances in the range, of `MAX_EVENT_FETCH_DAYS` (`MAX_TASK_FETCH_DAYS` for the tasks) at most; without, all the rows of the events having one. `CalendarSource` selects a single event by its row, a series by its occurrences: they are expanded by slices of `MAX_EVENT_FETCH_DAYS`, ten at most, from the start of the range or the first start of the series, then over the rest of the range at once; an open end stops where the series starting last stops being expanded (`MAX_RRULE_EXPANSION_YEARS`). Without time range, every series is selected without being expanded.
+
 == iMIP
 
 `app/module/calendar/imip/`
 
-Three iTIP methods (RFC 5546): REQUEST (invite), REPLY (accept/decline), CANCEL (delete). `ImipProcessor` handles inbound messages. `ImipBuilder` produces outbound `ImipMessage` objects. The REST interface sends them during the request with `ImipSender`, which is handed the mail module: one mail per recipient, a failure being logged without failing the request.
+Three iTIP methods (RFC 5546): REQUEST (invite), REPLY (accept/decline), CANCEL (delete). `ImipProcessor` handles inbound messages. `ImipBuilder` produces outbound `ImipMessage` objects. The REST interface sends them during the request with `ImipSender`, which is handed the mail module: one mail per recipient, a failure being logged without failing the request. A PATCH of an attendee changing their answer sends the REPLY, as the attendance endpoint does.
 
 For local attendees, `CalendarSources.propagate()` mirrors the touched events from a `ScopeResult` to each attendee's writable calendar immediately, bypassing the email roundtrip. Only the organizer propagates: a new or changed event is copied, and its REQUEST sent by the REST API (`ImipBuilder.build_request`), when the owner of its calendar or the acting user organizes it (`CalendarUser.organizes`). An event someone else organizes, as an invitation a client stores in the calendar of an attendee, is written alone: its organizer has sent it. A deletion is copied and announced when the owner organizes the event: a delegate deleting the copy of an attendee does not cancel the meeting.
 
