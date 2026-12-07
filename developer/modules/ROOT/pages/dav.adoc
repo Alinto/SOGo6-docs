@@ -21,7 +21,8 @@ The server reuses the business modules of the REST API (xref:calendar.adoc[], xr
        |
        v
   DavHandler.process   protocol of one HTTP method: body, Depth, multistatus
-       |                 ACL, GET, HEAD, OPTIONS, PROPFIND, REPORT, DavNotAllowedHandler (405)
+       |                 ACL, DELETE, GET, HEAD, OPTIONS, PROPFIND, PROPPATCH, PUT, REPORT,
+       |                 DavNotAllowedHandler (405)
        v
   DavResource          resource of the path, found by DavResourceResolver: properties, members, content
        |
@@ -141,11 +142,17 @@ A multistatus, 207 in `application/xml`: one response for the resource of the pa
 * *Depth* - `0` or `1`. `infinity`, which a request without `Depth` stands for, is refused with 403 and `DAV:propfind-finite-depth`: listing a whole tree would read every calendar of the account. Another value is answered 400.
 * *prop* - the properties found in a 200 propstat, the other ones in a 404 propstat. *propname* - the names only. *allprop* - the properties defined by WebDAV (`DAV_ALLPROP_PROPERTIES`), plus the include element; a request without body is an allprop. The other specifications ask clients to name their properties.
 
+=== PROPPATCH
+
+Served on every resource, which writes all the properties of the request or none (RFC 4918 section 9.2): a multistatus, 207, with every property 200, or with the status of each property refused and 424 (Failed Dependency) for the other ones. The instructions are processed in the order of the body, a property set or removed several times being answered once. A body that is not a `propertyupdate` with a property to set or remove is answered 400.
+
+A resource writes none of its properties: each one is refused with 403 (`DavResource.update_properties` raises a `DavPropertyException`, `ERROR_DAV_PROPERTY_NOT_WRITABLE`), but the removal of a property it does not have, which is not an error (RFC 4918 section 14.23). No dead property is stored, which RFC 4918 only recommends, and a protected property is not told so (`DAV:cannot-modify-protected-property`): its 403 is the one of a property the server does not let the client alter. The log gives the number of properties refused and the first five names, never their values.
+
 === GET, HEAD and OPTIONS
 
 GET answers the content of a calendar object, with its `ETag`, the same as its `getetag`. A GET on a collection is answered 405 (RFC 4918 section 9.4 leaves it to the server). HEAD is answered as GET, the WSGI layer dropping the body.
 
-OPTIONS lists in `Allow` the methods of the resource of the path: `ACL, OPTIONS, PROPFIND, REPORT` on a collection, plus `DELETE, GET, HEAD, PUT` on a calendar object.
+OPTIONS lists in `Allow` the methods of the resource of the path: `ACL, OPTIONS, PROPFIND, PROPPATCH, REPORT` on a collection, plus `DELETE, GET, HEAD, PUT` on a calendar object.
 
 === PUT
 
@@ -281,10 +288,10 @@ The login in the account segment and the names of the calendars other than `pers
 
 `app/manager/dav/protocol` reads and writes the XML with the `xml.etree` module of the standard library, without DAV library. It depends neither on Flask nor on the DAV server, so that a DAV client can reuse it. The messages are models (`model/`) converted by serializers (`serializer/`): the DAV server never handles XML. Names use the Clark notation, `\{namespace\}name`, for instance `{DAV:}displayname`.
 
-* *Requests* - `PropfindRequest` (allprop, propname or prop), `CalendarMultigetRequest` (properties, hrefs, `expand` as a `DavTimeRange`), read by their `*DeserializerXml`. Unknown elements are ignored (RFC 4918 section 17).
+* *Requests* - `PropfindRequest` (allprop, propname or prop), `ProppatchRequest` (its `DavPropertyUpdate` instructions: a property to set, with the text and the elements of its value, or to remove), `CalendarMultigetRequest` (properties, hrefs, `expand` as a `DavTimeRange`), read by their `*DeserializerXml`. Unknown elements are ignored (RFC 4918 section 17).
 * *DavQueryRequest*, *CalendarQueryRequest* - A report selecting the resources of a collection by a filter (`DavQueryRequest`, which `DavResource.resources_matching` receives: the properties asked of each resource), and the one of CalDAV: the `expand` and the `CalendarFilter` of a `calendar-query`. A calendar and its objects refuse another query with 403 and `DAV:supported-report`, `reports()` refusing it before. The filter selects every object, or the events or the tasks, over a time range open or not (RFC 4791 sections 9.7 and 9.9). Its elements out of CalDAV are ignored; any other condition of CalDAV, as a `prop-filter`, is refused with `CALDAV:supported-filter`: ignored, it would answer objects the client excludes. The response and the log name this condition (`DavFilterException`, `DavRefusedFilter`), never the text it searches. A filter missing, several ones, a component nested in another one, or a time range misplaced or without a valid bound (`20261101T000000Z`, the only form accepted) are refused with `CALDAV:valid-filter`. The time zone of the request is kept as iCalendar text, which `InterfaceDavCalendar` checks with `CalCalendarTimezoneDeserializerIcal` (see REPORT calendar-query).
 * *FreeBusyQueryRequest*, *ExpandPropertyRequest* - The time range of a `free-busy-query`, a bound None being open (whether it is served is decided by `InterfaceDavCalendar`); the properties an `expand-property` asks (`ExpandProperty`, each one with the properties asked of the resources its hrefs name).
-* *Responses* - `DavMultistatus`, one `DavPropResponse` per resource (properties found, missing ones, or a status of the resource; the hrefs of a property expanded into `DavExpandedHrefs`, nested responses), and `DavError` (its condition, with the filter refused or the privilege lacking), written by their `*SerializerXml`. An href is the percent-encoded path, `@` kept as is; the characters XML 1.0 forbids are removed from the text values.
+* *Responses* - `DavMultistatus`, one `DavPropResponse` per resource (properties found, missing ones, the ones a PROPPATCH did not write with their status, or a status of the resource; the hrefs of a property expanded into `DavExpandedHrefs`, nested responses), and `DavError` (its condition, with the filter refused or the privilege lacking), written by their `*SerializerXml`. An href is the percent-encoded path, `@` kept as is; the characters XML 1.0 forbids are removed from the text values.
 * *DavXmlParser* - Refuses a malformed body or a document type with 400 (`ERROR_DAV_XML_INVALID`). The body is parsed by chunks of 4 KB, so that a document type stops the parse at the end of its chunk.
 * *PropfindRequestDeserializerElement*, *DavTimeRangeDeserializerElement*, *CalendarFilterDeserializerElement* - Read elements of a body already parsed: the properties and the `expand` a report asks, its filter. `FreeBusyQueryRequestDeserializerElement` and `ExpandPropertyRequestDeserializerElement` read the two other reports. The deserializers of the reports are made of them. `DavReportDeserializerXml` parses the body of a REPORT and chooses the one of its report.
 
