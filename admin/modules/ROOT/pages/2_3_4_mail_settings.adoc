@@ -162,7 +162,7 @@ With a 0-day delay, two auto-replying mailboxes can answer each other endlessly.
 (e.g. a greeting, the company signature, a phone number for urgent matters).
 
 The templates pre-fill the vacation form while the user's own subject or text is empty. The user can change
-them freely; they are never added to the message the user saved. `%{username}` is replaced by the user's full
+them freely; they are never added to the message the user saved. `+%{username}+` is replaced by the user's full
 name (their login when it has none).
 
 [NOTE]
