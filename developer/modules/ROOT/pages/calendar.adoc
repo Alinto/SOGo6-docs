@@ -282,7 +282,7 @@ Centralizes all permission logic. Three responsibilities:
 
 === Permission model
 
-`CalendarPermissions` has one `CalendarShareLevel` per visibility class (public, confidential, private) plus `can_create` and `can_delete` flags. Share levels are ordered: `NONE < VIEW_DATETIME < VIEW_ALL < RESPOND < MODIFY_IF_ORG < MODIFY`.
+`CalendarPermissions` has one `CalendarShareLevel` per visibility class (public, confidential, private) plus `can_create` and `can_delete` flags, and `can_edit_calendar`: the owner alone edits the calendar itself (its name, color, description, time zone, free/busy inclusion), whatever its source, as these are the same for every user who sees it. `ModuleCalendar.update_calendar` checks it (`CalendarPermissionAction.EDIT_CALENDAR`): `PATCH /calendars/\{key\}` by a user the calendar is shared with is refused with `ERROR_CALENDAR_ACCESS_DENIED`. It is not exposed in `rights`. Share levels are ordered: `NONE < VIEW_DATETIME < VIEW_ALL < RESPOND < MODIFY_IF_ORG < MODIFY`.
 
 `MODIFY_IF_ORG` is the conditional level between `RESPOND` and `MODIFY`: the user gets `MODIFY` only on events they ORGANIZE, and behaves as `RESPOND` on everything else. In the API the levels serialise with the same strings as the sharing API (`none`, `view-date-time`, `view-all`, `respond-to`, `modify`); `MODIFY_IF_ORG` has no API string and is exposed as `respond-to`.
 

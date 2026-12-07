@@ -85,9 +85,11 @@ A path below the root targets a resource of the tree of the account of the reque
 
 A resource gives its properties by name (the ones of every resource, `resourcetype` and `current-user-principal`, then its own ones), its members (`children()`, for `Depth: 1`), the members a report names by href (`resources_named()`), its content when it has one, and the methods it serves (`methods()`, listed by OPTIONS and by a 405). `getcontentlength` is computed only when it is asked.
 
-The properties of a business model are never built by hand: a serializer of `app/dav/serializer`, `<Model>SerializerDavProps`, converts it. These serializers belong to the DAV server, neither to the protocol package, which knows no business model, nor to the modules, which return business objects and the formats of their domain (iCalendar, vCard). The interface converts what it reads with the serializer given by the resolver, typed on the `Serializer` contract, so that it does not depend on `app/dav`:
+The properties of a business model are never built by hand: a serializer of `app/dav/serializer`, `<Model>SerializerDavProps`, converts it into a `DavProps`, the model of the properties of a resource by name, which a `<Model>DeserializerDavProps` reads back. These serializers belong to the DAV server, neither to the protocol package, which knows no business model, nor to the modules, which return business objects and the formats of their domain (iCalendar, vCard). The interface converts what it reads, and what it writes, with the serializers and deserializers given by the resolver, typed on the `Serializer` and `Deserializer` contracts, so that it does not depend on `app/dav`:
 
-* *CalCalendarSerializerDavProps* - A calendar into the properties of its collection.
+* *CalCalendarSerializerDavProps* - A calendar into the properties of its collection, its time zone written by `CalCalendarTimezoneSerializerIcal` of the calendar module, the privileges of the user by `CalendarPermissionsSerializerDavProps`.
+* *CalendarPermissionsSerializerDavProps* - The permissions of the user on a calendar into its privileges (see <<privileges>>).
+* *CalCalendarDeserializerDavProps* - The properties a PROPPATCH sets and removes, a `DavProps`, applied to a calendar (see <<proppatch>>), its time zone read by `CalCalendarTimezoneDeserializerIcal` of the calendar module.
 * *CalEventsSerializerDavProps* - The rows of a calendar object into the properties of its resource.
 * *UserSerializerDavProps* - The user into the properties of its principal: `displayname`, and `calendar-user-address-set` with its mail address then its aliases, so that an invitation sent to an alias is matched to the principal.
 
@@ -98,7 +100,7 @@ The home lists the calendars owned by the user, whatever their source (local, IC
 
 The default calendar is `personal`, as on SOGo 5: DAVx5 and the Apple clients read the home at each sync, and a calendar found under another name would be deleted and created again on the device. A request may also name it by its key.
 
-Properties: `displayname`, `calendar-description` and the Apple `calendar-color` when set, `getctag` (see <<tags>>), `supported-calendar-component-set` (`VEVENT`, `VTODO`), `calendar-timezone` (the VTIMEZONE written by `CalCalendarTimezoneSerializerIcal` of the calendar module, UTC for an unknown time zone), `max-resource-size` (`MAX_EVENT_ICS_BYTES`, RFC 4791 section 5.2.5), the privileges (see <<privileges>>), and `supported-report-set`, the reports served (`DAV_CALENDAR_REPORTS`, see <<reports>>).
+Properties: `displayname`, `calendar-description` and the Apple `calendar-color` when set, `getctag` (see <<tags>>), `supported-calendar-component-set` (`VEVENT`, `VTODO`), `calendar-timezone` (the VTIMEZONE written by `CalCalendarTimezoneSerializerIcal` of the calendar module, UTC for an unknown time zone), `schedule-calendar-transp` (`opaque` when the objects of the calendar make its owner busy, `include_in_freebusy`, `transparent` otherwise, RFC 6638 section 9.1), `max-resource-size` (`MAX_EVENT_ICS_BYTES`, RFC 4791 section 5.2.5), the privileges (see <<privileges>>), and `supported-report-set`, the reports served (`DAV_CALENDAR_REPORTS`, see <<reports>>).
 
 [[calendar-objects]]
 === Calendar objects
@@ -142,11 +144,22 @@ A multistatus, 207 in `application/xml`: one response for the resource of the pa
 * *Depth* - `0` or `1`. `infinity`, which a request without `Depth` stands for, is refused with 403 and `DAV:propfind-finite-depth`: listing a whole tree would read every calendar of the account. Another value is answered 400.
 * *prop* - the properties found in a 200 propstat, the other ones in a 404 propstat. *propname* - the names only. *allprop* - the properties defined by WebDAV (`DAV_ALLPROP_PROPERTIES`), plus the include element; a request without body is an allprop. The other specifications ask clients to name their properties.
 
+[[proppatch]]
 === PROPPATCH
 
-Served on every resource, which writes all the properties of the request or none (RFC 4918 section 9.2): a multistatus, 207, with every property 200, or with the status of each property refused and 424 (Failed Dependency) for the other ones. The instructions are processed in the order of the body, a property set or removed several times being answered once. A body that is not a `propertyupdate` with a property to set or remove is answered 400.
+Served on every resource, which writes all the properties of the request or none (RFC 4918 section 9.2): a multistatus, 207, with every property 200, or with the status of each property refused and 424 (Failed Dependency) for the other ones. `ProppatchRequestDeserializerXml` applies the instructions of the body in their order, the last one of a property winning, into the properties set and removed (`DavProps`): a property set then removed is removed, each property is answered once. A value is read in its type, `schedule-calendar-transp` by `DavScheduleTranspDeserializerElement`, a text otherwise; a value that is not one of its property is refused with 409 before the resource is written, even when the body removes the property afterwards. A body that is not a `propertyupdate` with a property to set or remove is answered 400.
 
-A resource writes none of its properties: each one is refused with 403 (`DavResource.update_properties` raises a `DavPropertyException`, `ERROR_DAV_PROPERTY_NOT_WRITABLE`), but the removal of a property it does not have, which is not an error (RFC 4918 section 14.23). No dead property is stored, which RFC 4918 only recommends, and a protected property is not told so (`DAV:cannot-modify-protected-property`): its 403 is the one of a property the server does not let the client alter. The log gives the number of properties refused and the first five names, never their values.
+A resource but a calendar writes none of its properties: each one is refused with 403 (`DavResource.update_properties` raises a `DavPropertyException`, `ERROR_DAV_PROPERTY_NOT_WRITABLE`), but the removal of a property it does not have, which is not an error (RFC 4918 section 14.23). No dead property is stored, which RFC 4918 only recommends, and a protected property is not told so (`DAV:cannot-modify-protected-property`): its 403 is the one of a property the server does not let the client alter. The log gives the number of properties refused and the first five names, never their values.
+
+A calendar writes five properties, through `InterfaceDavCalendar.update_calendar` and `ModuleCalendar.update_calendar`, as the REST API does. `CalCalendarDeserializerDavProps` applies the properties set and removed to the calendar read, and names every property refused:
+
+* *displayname* - the name, of 1 to 255 characters as over the REST API. It is required: its removal is refused with 403.
+* *calendar-color* (Apple) - `#RRGGBB`, or `#RRGGBBAA` as the Apple clients send it, whose alpha is not kept: the calendar stores `#RRGGBB`.
+* *calendar-description* - its `xml:lang` is not kept, a gap with RFC 4791 section 5.2.1, which asks to answer it.
+* *calendar-timezone* - one VCALENDAR with one VTIMEZONE, read by `CalCalendarTimezoneDeserializerIcal`, whose name must be an IANA one: the calendar module computes dates in it. Removed, the calendar is in UTC.
+* *schedule-calendar-transp* - `opaque` or `transparent`: whether the calendar counts in the free busy time of its owner (`include_in_freebusy`). Removed, it is opaque (RFC 6638 section 9.1).
+
+A value that is not one of its property is refused with 409 (`ERROR_DAV_PROPERTY_VALUE_INVALID`), any other property with 403, as `calendar-order`, which the Apple clients send when the calendars are reordered. The user needs `write-properties` on the calendar (see <<privileges>>): without it, the request is refused with 403 and `DAV:need-privileges`, naming this privilege. The calendar module checks the rights (`CalendarPermissionAction.EDIT_CALENDAR`): its refusal is answered the same way.
 
 === GET, HEAD and OPTIONS
 
@@ -188,7 +201,7 @@ The `SCHEDULE-AGENT` of the organizer and of the attendees decides who receives 
 
 === Privileges
 
-The privileges defined on a calendar (`supported-privilege-set`, RFC 3744 section 5.3) are `read`, which holds `read-free-busy` (RFC 4791 section 6.1.1), and `write`, which holds `write-properties`, `write-content`, `bind` and `unbind` (RFC 3744 section 3.2). The ones of the user (`current-user-privilege-set`, section 5.4) are written by `CalCalendarSerializerDavProps` from the permissions the calendar module resolves for the user (`CalCalendar.permissions`), without a rule of their own:
+The privileges defined on a calendar (`supported-privilege-set`, RFC 3744 section 5.3) are `read`, which holds `read-free-busy` (RFC 4791 section 6.1.1), and `write`, which holds `write-properties`, `write-content`, `bind` and `unbind` (RFC 3744 section 3.2). The ones of the user (`current-user-privilege-set`, section 5.4) are written by `CalendarPermissionsSerializerDavProps` from the permissions the calendar module resolves for the user (`CalCalendar.permissions`):
 
 [cols="1,3"]
 |===
@@ -198,11 +211,13 @@ The privileges defined on a calendar (`supported-privilege-set`, RFC 3744 sectio
 | `write-content` | the level `MODIFY` on one class of visibility at least
 | `bind` | the user creates in the calendar (`can_create`)
 | `unbind` | the user deletes in the calendar (`can_delete`)
+| `write-properties` | the user edits the calendar (`can_edit_calendar`, its owner only, see xref:calendar.adoc[]) and writes its content
+| `write` | all the privileges it holds (RFC 3744 section 5.4 lists an aggregate privilege with the ones it holds)
 |===
 
-A calendar of the user is written: `read`, `read-free-busy`, `write-content`, `bind` and `unbind`; a subscribed calendar is read only. `write-properties` is never granted, nor `write`, which holds it: the properties of a calendar are not written yet. A client shows a calendar read only without one of them: Thunderbird looks for `write`, `write-content`, `write-properties` or `all`, and never clears by itself a calendar it has once shown read only.
+A calendar of the user is written whole: `read`, `read-free-busy`, `write`, `write-properties`, `write-content`, `bind` and `unbind`. A subscribed calendar is read only, its properties included, which the REST API writes: a client shows a calendar read only without one of the writing privileges. Thunderbird looks for `write`, `write-content`, `write-properties` or `all`, and never clears by itself a calendar it has once shown read only.
 
-The calendar module checks the rights. When it refuses a write (`ERROR_CALENDAR_ACCESS_DENIED`), the resource written raises a `DavPrivilegeException` naming the privilege lacking and its resource, which the dispatcher writes in `DAV:need-privileges` (RFC 3744 section 7.1.1, appendix B): `bind` on the calendar for a PUT creating an object, `write-content` on the object for a PUT replacing it, `unbind` on the calendar for a DELETE.
+The calendar module checks the rights. When it refuses a write (`ERROR_CALENDAR_ACCESS_DENIED`), the resource written raises a `DavPrivilegeException` naming the privilege lacking and its resource, which the dispatcher writes in `DAV:need-privileges` (RFC 3744 section 7.1.1, appendix B): `bind` on the calendar for a PUT creating an object, `write-content` on the object for a PUT replacing it, `unbind` on the calendar for a DELETE, `write-properties` on the calendar for a PROPPATCH.
 
 === ACL
 
@@ -288,7 +303,7 @@ The login in the account segment and the names of the calendars other than `pers
 
 `app/manager/dav/protocol` reads and writes the XML with the `xml.etree` module of the standard library, without DAV library. It depends neither on Flask nor on the DAV server, so that a DAV client can reuse it. The messages are models (`model/`) converted by serializers (`serializer/`): the DAV server never handles XML. Names use the Clark notation, `\{namespace\}name`, for instance `{DAV:}displayname`.
 
-* *Requests* - `PropfindRequest` (allprop, propname or prop), `ProppatchRequest` (its `DavPropertyUpdate` instructions: a property to set, with the text and the elements of its value, or to remove), `CalendarMultigetRequest` (properties, hrefs, `expand` as a `DavTimeRange`), read by their `*DeserializerXml`. Unknown elements are ignored (RFC 4918 section 17).
+* *Requests* - `PropfindRequest` (allprop, propname or prop), `ProppatchRequest` (the properties set and removed, a `DavProps`, and the ones whose value is refused), `CalendarMultigetRequest` (properties, hrefs, `expand` as a `DavTimeRange`), read by their `*DeserializerXml`. Unknown elements are ignored (RFC 4918 section 17).
 * *DavQueryRequest*, *CalendarQueryRequest* - A report selecting the resources of a collection by a filter (`DavQueryRequest`, which `DavResource.resources_matching` receives: the properties asked of each resource), and the one of CalDAV: the `expand` and the `CalendarFilter` of a `calendar-query`. A calendar and its objects refuse another query with 403 and `DAV:supported-report`, `reports()` refusing it before. The filter selects every object, or the events or the tasks, over a time range open or not (RFC 4791 sections 9.7 and 9.9). Its elements out of CalDAV are ignored; any other condition of CalDAV, as a `prop-filter`, is refused with `CALDAV:supported-filter`: ignored, it would answer objects the client excludes. The response and the log name this condition (`DavFilterException`, `DavRefusedFilter`), never the text it searches. A filter missing, several ones, a component nested in another one, or a time range misplaced or without a valid bound (`20261101T000000Z`, the only form accepted) are refused with `CALDAV:valid-filter`. The time zone of the request is kept as iCalendar text, which `InterfaceDavCalendar` checks with `CalCalendarTimezoneDeserializerIcal` (see REPORT calendar-query).
 * *FreeBusyQueryRequest*, *ExpandPropertyRequest* - The time range of a `free-busy-query`, a bound None being open (whether it is served is decided by `InterfaceDavCalendar`); the properties an `expand-property` asks (`ExpandProperty`, each one with the properties asked of the resources its hrefs name).
 * *Responses* - `DavMultistatus`, one `DavPropResponse` per resource (properties found, missing ones, the ones a PROPPATCH did not write with their status, or a status of the resource; the hrefs of a property expanded into `DavExpandedHrefs`, nested responses), and `DavError` (its condition, with the filter refused or the privilege lacking), written by their `*SerializerXml`. An href is the percent-encoded path, `@` kept as is; the characters XML 1.0 forbids are removed from the text values.
