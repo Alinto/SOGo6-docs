@@ -191,6 +191,29 @@ all IMAP requests and redirects them to the correct IMAP server. That way, you o
 If you're starting a new project, do not use this setting. Only use it if you're migrating from SOGo 5 and were already using it.
 ====
 
+* *US_SIEVE_HOST_FIELDNAME*: *WARNING: this setting overrides the configuration done in the xref:2_3_4_mail_settings.adoc#_sieve[Mail Settings]!* +
+The field/column where the user's Sieve server can be found (SOGo 5 `SieveHostFieldName`).
+
+[WARNING]
+====
+First, you must set the Sieve settings in the Mail Settings.
+
+The expected value is a hostname or a `sieve://` URI (`sieve://host`, `sieve://host:4190`, `sieve://host:4190/?tls=YES` for STARTTLS) that will be parsed to overwrite:
+
+* *SOGO_D_SIEVE_SERVER*
+* *SOGO_D_SIEVE_PORT*
+* *SOGO_D_SIEVE_ENCRYPTION*
+
+If the URI is missing a value (port or encryption) or contains only the host, the port used will fall back to *SOGO_D_SIEVE_PORT* and the encryption to *SOGO_D_SIEVE_ENCRYPTION*.
+
+If there is no value for a user, it will fall back to the Sieve configuration from the Mail Settings.
+====
+
+[IMPORTANT]
+====
+Same as *US_IMAP_HOST_FIELDNAME*: this setting exists for legacy reasons. If you're starting a new project, do not use it: put a ManageSieve proxy in front of your servers instead.
+====
+
 == Settings for LDAP only
 
 [IMPORTANT]

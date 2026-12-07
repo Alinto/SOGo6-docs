@@ -126,6 +126,12 @@ The following settings are only used if `SOGO_D_MAIL_FILTERING_TYPE` is `sieve`.
 ** `xoauth2`: SASL `XOAUTH2`, for OAuth2 tokens
 * *SOGO_D_SIEVE_CHECK_CERT*: defaults to `trusted`. See <<Connection settings>>.
 * *SOGO_D_SIEVE_CA_PATH*: empty by default. See <<Connection settings>>.
+
+[WARNING]
+====
+The server, port and encryption can be overridden per user with the User Source setting `US_SIEVE_HOST_FIELDNAME`. Only use it if you are migrating from SOGo 5 and already relied on it.
+====
+
 * *SOGO_D_SIEVE_FOLDER_ENCODING* (NOT IMPLEMENTED): a string, `utf-7` or `utf-8`, defaults to `utf-7`. The encoding of the folder names written in Sieve scripts
 (e.g. in a "move to folder" filter). It must match what your mail server expects.
 
