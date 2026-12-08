@@ -74,14 +74,25 @@ Some settings ask for the name of:
 * a field in the case of LDAP
 * a column in the case of SQL
 
-This field or column must store the information needed by the setting. E.g. _US_FIELD_UID_ needs to know where the uid (what your users log in with) is stored. It can be
+This field or column must store the information needed by the setting. E.g. _US_FIELD_UID_ needs to know where the uid (the unique identifier of your users) is stored. It can be
 the field 'uid' or 'mail' in the case of LDAP, or the column 'c_uid' or 'login' for SQL.
 
 Such cases will be referred to as *field/column*.
 ====
 
-* *US_FIELD_UID*: Defaults to 'uid'. The field/column where the unique identifier of your user is found. This is what your users will use to log in.
-It must be unique.
+* *US_FIELD_UID*: Defaults to 'uid'. The field/column where the unique identifier of your user is found.
+SOGo stores all the data of a user (profile, calendars, address books, shares...) under this value.
+
+[IMPORTANT]
+====
+The value must be unique *across all the user sources of SOGo*, not only inside one user source.
+If two entries have the same value (e.g. `uid=john` in two domains or two user sources), they are the same user for SOGo:
+they would share their data. In that case, use a field that is unique, such as the mail.
+
+It is not necessarily what your users type to log in: with LDAP, `US_LDAP_BIND_FIELDS` can let them log in
+with other fields (e.g. `uid` or `mail`), and LDAP ignores the case of the login. Whatever they type,
+SOGo finds their entry and uses its US_FIELD_UID value, so they always get the same data.
+====
 
 [CAUTION]
 ====
