@@ -89,14 +89,19 @@ The value must be unique *across all the user sources of SOGo*, not only inside 
 If two entries have the same value (e.g. `uid=john` in two domains or two user sources), they are the same user for SOGo:
 they would share their data. In that case, use a field that is unique, such as the mail.
 
-It is not necessarily what your users type to log in: with LDAP, `US_LDAP_BIND_FIELDS` can let them log in
+With LDAP, it is not necessarily what your users type to log in: `US_LDAP_BIND_FIELD` can let them log in
 with other fields (e.g. `uid` or `mail`), and LDAP ignores the case of the login. Whatever they type,
 SOGo finds their entry and uses its US_FIELD_UID value, so they always get the same data.
+
+With SQL, it *is* the login: the login typed by the user is compared with this column only.
+If your users must log in with another value (e.g. their mail), expose it as the uid column of your SQL view.
 ====
 
 [CAUTION]
 ====
 If you're using the same SQL User Source as SOGo 5, set this setting to 'c_uid'.
+If your SOGo 5 source had `LoginFieldNames` without `c_uid`, users logged in with that column instead:
+set this setting to that column. Their SOGo 5 data is stored under `c_uid`, so it must be renamed when migrated.
 ====
 
 * *US_FIELD_CN*: Defaults to 'cn'. The field/column where to find the Common Name of your user.
