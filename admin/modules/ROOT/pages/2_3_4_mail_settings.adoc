@@ -58,6 +58,10 @@ The mail accounts that users add themselves (external accounts) always use `trus
 ** `xoauth2`: SASL `AUTHENTICATE XOAUTH2`, for OAuth2 tokens
 * *SOGO_D_IMAP_CHECK_CERT*: defaults to `trusted`. See <<Connection settings>>.
 * *SOGO_D_IMAP_CA_PATH*: empty by default. See <<Connection settings>>.
+* *SOGO_D_IMAP_TIMEOUT*: integer between 1 and 300, defaults to `10`. Seconds SOGo waits for the IMAP server, when
+connecting and for each answer. Past it, the request fails with an error instead of waiting. Keep it below the
+request timeout of the application server (gunicorn `timeout`, 30 seconds by default). It is the SOGo 5 parameter
+`NGImap4ConnectionTimeout`. Also used for the external accounts of the users.
 * *SOGO_D_IMAP_GROUP_PREFIX*: a string, defaults to `$`. The prefix your IMAP server expects before a group name in
 mailbox ACLs (RFC 4314), to tell a group from a user when a mail folder is shared with a group. It depends on the IMAP server:
 ** Dovecot: `$` (e.g. `$sales`)
@@ -264,6 +268,11 @@ for the notification settings and the _notify_ actions of the mail filters:
 ** `oauthbearer`: SASL `OAUTHBEARER`, for OAuth2 tokens
 * *SOGO_D_SMTP_CHECK_CERT*: defaults to `trusted`. See <<Connection settings>>.
 * *SOGO_D_SMTP_CA_PATH*: empty by default. See <<Connection settings>>.
+* *SOGO_D_SMTP_TIMEOUT*: integer between 1 and 300, defaults to `20`. Seconds SOGo waits for the SMTP server, when
+connecting and for each answer, including the answer after the whole message is sent (servers that scan mails
+before accepting them can take a while). Keep it below the request timeout of the application server (gunicorn
+`timeout`, 30 seconds by default). It is the SOGo 5 parameter `NGSmtpConnectionTimeout`. Also used for the external
+accounts of the users.
 
 [WARNING]
 ====
