@@ -135,6 +135,8 @@ Obviously, you can also have several fields/columns and add them all to the list
 
 * *US_MAIL_SERVER_LOGIN*: By default, SOGo uses the user mail address (first field of US_MAIL) for mail server (Dovecot, Cyrus) authentication. If this is not the case, set this setting
 to the field/column where the correct login can be found.
+It is also the name SOGo writes in the mail server ACLs when a user shares a mail folder with this user, and how SOGo finds
+the user of an ACL entry: it must be unique.
 * *US_MAIL_FILTERING_LOGIN*: Same for the filtering server (Sieve).
 * *US_MAIL_OUTGOING_LOGIN*: Same for the outgoing server (Postfix), if you have enabled authentication for it.
 * *US_FILTER*: Additional filter to use when querying the User Source. It uses a simplified syntax that will be converted into an LDAP filter or an SQL WHERE condition.
