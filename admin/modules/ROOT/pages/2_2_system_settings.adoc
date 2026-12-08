@@ -73,6 +73,34 @@ It means that if your user's uid is "sogo" but its mail is "sogo@sogo.nu", setti
 `SOGO_S_DO_DOMAIN =False`
 ====
 
+=== SOGO_S_LOGIN_DOMAINS
+
+A list of strings, default is empty
+
+The domains the user can pick on the login page. When the list is not empty, the login page asks for a username (e.g. *john*)
+instead of an email and shows the list, the first domain being selected by default.
+
+The picked domain is sent apart from the username. SOGo 6 then:
+
+* rejects the login if the domain is not in this list (case is ignored);
+* uses the settings of this domain (authentication, user sources, then all its `domain_settings` once logged in);
+* checks the username **as typed** (*john*, not *john@acme.com*) in the user sources of this domain.
+Use `US_LDAP_BIND_FIELD` or a `%d` in `US_LDAP_BASE_DN` if your directory needs the domain.
+
+If the user types a full login with a `@` (e.g. *john@acme.com*), the picked domain is ignored and the login is handled as usual
+(`SOGO_S_KNOWN_DOMAIN`, `SOGO_S_REJECT_UNKNOWN_DOMAIN`...).
+
+[IMPORTANT]
+====
+The username typed with a domain still gives the identity of the user through `US_FIELD_UID`, which must be unique across all user sources.
+Two users *john* in two picked domains must have different `US_FIELD_UID` values (e.g. set `US_FIELD_UID` to the mail).
+====
+
+[NOTE]
+====
+This is the SOGo 6 equivalent of the SOGo 5 setting `SOGoLoginDomains`.
+====
+
 === SOGO_S_DIRECT_LOGIN
 
 [WARNING]
