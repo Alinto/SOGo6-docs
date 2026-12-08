@@ -117,7 +117,7 @@ mailAlias: myotheralias@sogo.nu
 Obviously, you can also have several fields/columns and add them all to the list.
 ====
 
-* *US_MAIL_SERVER_LOGIN*: By default, SOGo uses the user uid for mail server (Dovecot, Cyrus) authentication. If this is not the case, set this setting
+* *US_MAIL_SERVER_LOGIN*: By default, SOGo uses the user mail address (first field of US_MAIL) for mail server (Dovecot, Cyrus) authentication. If this is not the case, set this setting
 to the field/column where the correct login can be found.
 * *US_MAIL_FILTERING_LOGIN*: Same for the filtering server (Sieve).
 * *US_MAIL_OUTGOING_LOGIN*: Same for the outgoing server (Postfix), if you have enabled authentication for it.
@@ -161,6 +161,32 @@ And also use groups to control the order of evaluation:
 * Same as *(p3 == 'v3' AND (p1 == 'v1' OR p2 == 'v2'))*
 * Same as *(p3 == 'v3' AND p1 == 'v1' OR  p3 == 'v3' AND p2 == 'v2')*
 
+====
+
+* *US_MODULE_ACCESS*: Limits who can use a module, with a dictionary: module (`Mail`, `Calendar`, `Contact`) -> constraints (field/column -> value).
+A user can use a listed module only if *every* constraint of this module matches. Modules not listed are allowed to everybody.
+It comes on top of the domain setting `SOGO_D_MODULE_ACCESS`: a module disabled for the domain stays disabled.
+
+[NOTE]
+====
+E.g. only the users whose `ou` is `employees` have the calendar, and only those with an address in `acme.org` and `mailEnabled` set to `TRUE` have the mail:
+
+[source,json]
+----
+"US_MODULE_ACCESS": {
+  "Calendar": {"ou": "employees"},
+  "Mail": {"mail": "*@acme.org", "mailEnabled": "TRUE"}
+}
+----
+
+Matching rules (as SOGo 5 `ModulesConstraints`):
+
+* the case is ignored, and the whole value must match;
+* `*` matches any characters, `?` one character;
+* for a field with several values (LDAP), one matching value is enough;
+* a user with no value for the field does not match.
+
+A refused module is hidden in the interface and its API returns HTTP 403.
 ====
 
 * *US_IMAP_HOST_FIELDNAME*: *WARNING: this setting overrides the configuration done in the xref:2_3_4_mail_settings.adoc#_imap[Mail Settings]!* +
