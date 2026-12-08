@@ -197,6 +197,7 @@ always allowed, whatever the scope. Used to open a `domain` or `user_sources` sc
 even if they are in the whitelist or the scope is `all`.
 
 An address is checked in this order: the blacklist refuses it, else the whitelist allows it, else the scope decides.
+An entry cannot be in both the whitelist and the blacklist: such settings are refused when saved.
 The comparison ignores the case. An address of a user source is matched on all its mail fields (`US_MAIL`).
 
 The check is done when the user saves its forward settings, and also on the _redirect_ actions of its mail filters.
