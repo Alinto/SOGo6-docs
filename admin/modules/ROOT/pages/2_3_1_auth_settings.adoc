@@ -58,12 +58,30 @@ user can ask for their recovery method during this interval, in seconds.
 With default value `86400`, it means a user can only ask for password recovery once a day.
 ====
 
-You can set a login check protection. Meaning you can say that, if a user try to login with username `sogo@sogo.nu` for A times,
-during a B spantime, this user will be block for C minutes. (NOT IMPLEMENTED)
+You can limit failed password logins: when a login (e.g. `sogo@sogo.nu`) gets a wrong password A times within B seconds,
+new logins with it are refused for C seconds, even with the right password.
 
-* **SOGO_D_LOGIN_CHECK_MAX_ATTEMPT**: integer, default to 0. The number of attempt the user can do. 0 means not limit.
-* **SOGO_D_LOGIN_CHECK_TIME_SPAN**: integer default to 600. The timespan where the user will reach `SOGO_D_LOGIN_CHECK_MAX_ATTEMPT` in seconds
-* **SOGO_D_LOGIN_CHECK_BLOCK_TIME**: integer, default to 300 (5 minutes) = 300
+* **SOGO_D_LOGIN_CHECK_MAX_ATTEMPT**: integer, default to 0. A: the number of failed logins that blocks the login. 0 disables the check.
+* **SOGO_D_LOGIN_CHECK_TIME_SPAN**: integer, default to 600, minimum 5. B, in seconds: only the failures of the last B seconds are counted (sliding window).
+* **SOGO_D_LOGIN_CHECK_BLOCK_TIME**: integer, default to 300 (5 minutes), minimum 5. C, in seconds: how long the login stays blocked.
+
+How it works:
+
+* Only password logins are counted. With an SSO (`SOGO_D_AUTH_TYPE = openid`), the identity provider handles this.
+* A wrong password counts, including for a login that does not exist: the block does not tell whether an account exists.
+* A successful login forgets the previous failures.
+* Only new logins are refused: users already logged in keep their session, so nobody can log a user out by typing wrong passwords for their login.
+* The login is counted as typed, without case: `John` and `john` are the same. The domain picked on the login page (`SOGO_S_LOGIN_DOMAINS`)
+is part of it. With `US_LDAP_BIND_FIELD`, two logins of the same person (e.g. `john` and `john@sogo.nu`) are counted separately.
+* The counters are kept in Redis, shared by all SOGo workers and servers, and expire by themselves.
+* A blocked login gets the error `S000219` (HTTP 429).
+
+[NOTE]
+====
+SOGo 5 parameters: `SOGoMaximumFailedLoginCount` → `SOGO_D_LOGIN_CHECK_MAX_ATTEMPT`, `SOGoMaximumFailedLoginInterval` → `SOGO_D_LOGIN_CHECK_TIME_SPAN`,
+`SOGoFailedLoginBlockInterval` → `SOGO_D_LOGIN_CHECK_BLOCK_TIME`. The SOGo 5 default interval is 10 seconds: such a short window only blocks fast attacks,
+consider a longer `SOGO_D_LOGIN_CHECK_TIME_SPAN`.
+====
 
 
 You can set rules abour Multi-factor Authentication (MFA) (NOT IMPLEMENTED)
