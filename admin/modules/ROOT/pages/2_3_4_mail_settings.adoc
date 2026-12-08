@@ -181,31 +181,59 @@ Messages already saved by users are not updated.
 
 * *SOGO_D_FORWARD_ENABLED*: boolean, defaults to True. Allow users to forward their incoming mails to other addresses.
 
-[WARNING]
-====
-SOGo does not restrict forward addresses yet: a user can forward to any address, including external ones. If this is a concern (data leaks),
-restrict it on your outgoing mail server, or disable the feature.
-====
+The following settings are only used if `SOGO_D_FORWARD_ENABLED` is True. They restrict the addresses a user can forward to:
 
-The following settings are only used if `SOGO_D_FORWARD_ENABLED` is True (NOT IMPLEMENTED):
+* *SOGO_D_FORWARD_SCOPE*: string, defaults to `all`. Which addresses are allowed:
+** `all`: any address, including external ones.
+** `domain`: only the addresses of users the current user can see in the address book of its domain.
+The visibility rules of the user sources apply: hidden users (`US_HIDDEN_USER`), unit (`US_UNIT_FIELD`),
+domain partition (`US_DOMAIN_PARTITION`, `US_DOMAIN_VISIBLE`, `US_DOMAIN_NOT_VISIBLE`), and only the user sources with `US_IS_ADDRESSBOOK` set.
+** `user_sources`: the address of any user of any user source of the domain.
+The visibility rules above are *ignored*: a user can forward to a hidden user, to another unit or to a user source
+that is not an address book, as long as the address belongs to one of the user sources.
+* *SOGO_D_FORWARD_WHITELIST*: a list of strings, defaults to empty. Mail domains (`example.org`) or full addresses (`bob@example.org`)
+always allowed, whatever the scope. Used to open a `domain` or `user_sources` scope to some partners.
+* *SOGO_D_FORWARD_BLACKLIST*: a list of strings, defaults to empty. Mail domains or full addresses always refused,
+even if they are in the whitelist or the scope is `all`.
 
-* *SOGO_D_FORWARD_ALLOW_USER_DOMAIN* (NOT IMPLEMENTED): boolean, defaults to True. Allow forwards to addresses of the user's own domain.
-* *SOGO_D_FORWARD_ALLOW_SOGO_DOMAIN* (NOT IMPLEMENTED): boolean, defaults to True. Allow forwards to addresses of the other domains of this SOGo.
-* *SOGO_D_FORWARD_ALLOW_EXT_DOMAIN* (NOT IMPLEMENTED): boolean, defaults to True. Allow forwards to external addresses.
-* *SOGO_D_FORWARD_WHITELIST* (NOT IMPLEMENTED): a list of strings. Addresses allowed as forward targets.
-* *SOGO_D_FORWARD_BLACKLIST* (NOT IMPLEMENTED): a list of strings. Addresses forbidden as forward targets.
+An address is checked in this order: the blacklist refuses it, else the whitelist allows it, else the scope decides.
+The comparison ignores the case. An address of a user source is matched on all its mail fields (`US_MAIL`).
+
+The check is done when the user saves its forward settings, and also on the _redirect_ actions of its mail filters.
+When an address is refused, the request fails (HTTP 403) and lists the refused addresses.
+Filters set directly in Sieve (outside SOGo) are not checked: if this is a concern, also restrict forwards on your outgoing mail server.
+
+.Examples
+[cols="1,3"]
+|===
+|Need |Settings
+
+|Everyone can forward anywhere
+|`SOGO_D_FORWARD_SCOPE`: `all`
+
+|Anywhere except some domains
+|`SOGO_D_FORWARD_SCOPE`: `all`, `SOGO_D_FORWARD_BLACKLIST`: `["gmail.com", "hotmail.com"]`
+
+|Only inside the users the user can see (domain, unit...)
+|`SOGO_D_FORWARD_SCOPE`: `domain`
+
+|Only inside the user sources of the domain
+|`SOGO_D_FORWARD_SCOPE`: `user_sources`
+
+|Same, plus a partner domain
+|`SOGO_D_FORWARD_SCOPE`: `domain` or `user_sources`, `SOGO_D_FORWARD_WHITELIST`: `["partner.org"]`
+|===
 
 === Notifications
 
 * *SOGO_D_NOTIFY_ENABLED*: boolean, defaults to True. Allow users to be notified at another address when they receive a mail.
 
-The following settings are only used if `SOGO_D_NOTIFY_ENABLED` is True. They work like the forward ones (NOT IMPLEMENTED):
+The following settings are only used if `SOGO_D_NOTIFY_ENABLED` is True. They work like the forward ones,
+for the notification settings and the _notify_ actions of the mail filters:
 
-* *SOGO_D_NOTIFY_ALLOW_USER_DOMAIN* (NOT IMPLEMENTED): boolean, defaults to True.
-* *SOGO_D_NOTIFY_ALLOW_SOGO_DOMAIN* (NOT IMPLEMENTED): boolean, defaults to True.
-* *SOGO_D_NOTIFY_ALLOW_EXT_DOMAIN* (NOT IMPLEMENTED): boolean, defaults to True.
-* *SOGO_D_NOTIFY_WHITELIST* (NOT IMPLEMENTED): a list of strings.
-* *SOGO_D_NOTIFY_BLACKLIST* (NOT IMPLEMENTED): a list of strings.
+* *SOGO_D_NOTIFY_SCOPE*: string, defaults to `all`. One of `all`, `domain`, `user_sources`.
+* *SOGO_D_NOTIFY_WHITELIST*: a list of strings, defaults to empty. Mail domains or addresses always allowed.
+* *SOGO_D_NOTIFY_BLACKLIST*: a list of strings, defaults to empty. Mail domains or addresses always refused.
 
 == Outgoing mail server
 
