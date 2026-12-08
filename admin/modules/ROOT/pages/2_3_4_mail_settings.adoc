@@ -58,6 +58,16 @@ The mail accounts that users add themselves (external accounts) always use `trus
 ** `xoauth2`: SASL `AUTHENTICATE XOAUTH2`, for OAuth2 tokens
 * *SOGO_D_IMAP_CHECK_CERT*: defaults to `trusted`. See <<Connection settings>>.
 * *SOGO_D_IMAP_CA_PATH*: empty by default. See <<Connection settings>>.
+* *SOGO_D_IMAP_GROUP_PREFIX*: a string, defaults to `$`. The prefix your IMAP server expects before a group name in
+mailbox ACLs (RFC 4314), to tell a group from a user when a mail folder is shared with a group. It depends on the IMAP server:
+** Dovecot: `$` (e.g. `$sales`)
+** Cyrus: `group:` (e.g. `group:sales`)
++
+It is the SOGo 5 parameter `NGImap4ConnectionGroupIdPrefix`. Your IMAP server must also be able to resolve groups
+(e.g. a group lookup for the Dovecot ACL plugin).
++
+NOTE: sharing mail folders with groups is not available yet in SOGo 6. Group shares already set on the IMAP server
+(e.g. by SOGo 5) still apply, since the IMAP server enforces them, but SOGo 6 cannot show or change them yet.
 
 [WARNING]
 ====
