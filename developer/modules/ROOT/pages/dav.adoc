@@ -315,7 +315,7 @@ The namespaces get fixed prefixes (`D:`, `C:` CalDAV, `CR:` CardDAV, `CS:` Calen
 == Authentication
 
 DAV clients send their Basic credentials with every request, without session. Every request is authenticated, OPTIONS included: `DavHandler.handle` calls the authenticator before `process`.
-The credentials are checked against the user sources at every request, like the REST API does for a voucher (`InterfaceAuthUser.check_user`), without cache: a password changed or an account disabled is refused from the next request on.
+The credentials are checked against the user sources (`InterfaceAuthUser.check_user`), then kept 5 minutes by `DavLoginCache`: a client sends its requests by dozens in a sync, the next ones do not query the user sources again. The password is never stored: the Redis entry (`dav_login_checked:<fingerprint>`) is found by an HMAC-SHA256 of the login and of the password, keyed by a key derived from `SOGO_AES_ENC_KEY`, and holds the account the user sources returned without its password (`UserSerializerDict`), which the request gives again; another password gives another fingerprint, checked against the user sources. A password changed or an account disabled is thus refused at most 5 minutes later, as with the authentication cache of SOGo 5. The blocked logins and the refusals of the domains are checked at every request, before the cache. Without Redis, a request fails with 500, as the blocking of the logins already requires it.
 
 [cols="1,3"]
 |===
