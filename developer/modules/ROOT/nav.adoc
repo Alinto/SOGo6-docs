@@ -10,6 +10,7 @@
 ** xref:2_2_dynamic_settings.adoc[]
 ** xref:2_3_initialization.adoc[]
 ** xref:2_4_app_creation.adoc[]
+** xref:2_5_database_update.adoc[]
 * xref:3_0_api_rest.adoc[]
 ** xref:3_1_api_sogo.adoc[]
 ** xref:3_2_api_auth.adoc[]

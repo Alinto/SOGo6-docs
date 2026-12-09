@@ -175,6 +175,13 @@ a|
 * Initialization will fail
 |===
 
+[NOTE]
+====
+When the structure differs from the expected one (missing table, missing column, different type), SOGo first
+tries to update the database from the version stored in it. The differences are errors only if no update fixes
+them. See xref:2_5_database_update.adoc[].
+====
+
 ===== 3.1.4. Connection Closure
 
 [source,python]

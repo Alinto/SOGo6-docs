@@ -1,0 +1,305 @@
+= Database Automatic Update
+:toc: left
+:toclevels: 3
+:sectnums:
+:source-highlighter: rouge
+:icons: font
+
+== Introduction
+
+When SOGo starts, it checks the structure of its database (see xref:2_3_initialization.adoc[]).
+When a new version of SOGo needs a different structure (a new table, a new column, a new column type),
+SOGo updates the database itself before starting, by running the update scripts between the version stored
+in the database and its own version.
+
+This page describes how this update works and how to write an update script.
+
+[IMPORTANT]
+====
+Only *major* and *minor* versions can change the database structure (`6.1`, `7.0`), *never a patch* (`6.1.5`).
+====
+
+[NOTE]
+====
+SOGo is in alpha (`6.0.0aX`): no update script exists yet. During the alpha, the database is changed manually
+when needed.
+====
+
+== Versions
+
+Two versions are compared:
+
+[cols="1,3"]
+|===
+|Version |Where it comes from
+
+|*Current version*
+|`app.__version__`, read from the package metadata, i.e. `version` in `pyproject.toml` (for example `6.0.0a2`).
+
+|*Stored version*
+|Column `settings_version` of the single row of table `sogo_settings`. It is written with the current version
+when the first settings are stored, then updated by the startup check described below.
+|===
+
+Versions follow https://peps.python.org/pep-0440/[PEP 440] and are compared with `packaging.version.Version`.
+A stored version which is not a valid version stops SOGo with an `AggravatedException`.
+
+== Startup Flow
+
+The update runs in `ModuleInitSogo.check_sogo_database()` (file `app/module/ModuleInitSogo.py`),
+called at startup by the server only (`init_once()`), before it starts listening.
+
+The agent and the agent beat never create nor update the database. At startup (`init_infra()`), they call
+`ModuleInitSogo.wait_for_sogo_database()`, which runs the same structure check without changing anything,
+every 5 seconds, until there is no difference. After 10 minutes, the differences are errors and the process
+stops. This way they can be started at the same time as the server, or before it.
+
+=== Structure Check
+
+`_check_tables()` compares every table of `ALL_TABLES` (file `app/config/db/tables.py`) with the database:
+
+* the table exists;
+* each expected column exists;
+* the type of each column is among the accepted types of the column (`Column.data_type_check`).
+
+[IMPORTANT]
+====
+Only the tables, the columns and their types are checked. Nullability, defaults, unique constraints,
+indexes and data are *not* checked.
+
+The order of the columns does not matter: a column added by an update is at the end of the table, while a table
+created from scratch has the columns in the order of `tables.py`. This is why the code must never rely on the
+position of the columns: always give the columns to `select_from_table()`, an empty list (`SELECT *`)
+returns them in the physical order of the table.
+====
+
+=== Decision
+
+[cols="2,3"]
+|===
+|Result of the check |Action
+
+|*No table exists*
+|First start: all the tables are created from `ALL_TABLES`. Nothing else is done, the version is stored
+with the first settings.
+
+|*No difference*
+|If the current version is newer than the stored version, the current version is stored.
+If there is no stored version yet (SOGo not configured), nothing is done.
+
+|*Differences found*
+|The update process below starts.
+|===
+
+=== Update Process
+
+`_update_database()`:
+
+. Reads the stored version. If there is none, SOGo cannot know where to start from:
+  `AggravatedException`.
+. If the current version is *older* than the stored version (downgrade), the differences are errors:
+  rollback is not supported.
+. Gets the updates to run with `get_versions_to_update()` (see <<Selection of the Updates>>).
+  If there is none, the differences are errors: the database is not in the expected state and SOGo cannot fix it.
+. Runs each update in order. After each one, its version is stored (`6.1`, `6.2`...) so that, if a later update
+  fails, the next start continues from the failed one.
+. Checks the structure again. Remaining differences are errors (the update scripts are incomplete).
+. Stores the current version.
+
+Errors stop SOGo: `init_once()` / `init_infra()` raise an `AggravatedException` with the list of differences.
+A failing update script raises an `AggravatedException` right away.
+
+[source,text]
+----
+                 check_sogo_database()
+                          │
+                   _check_tables()
+                          │
+      ┌───────────────────┼─────────────────────┐
+  no table          no difference           differences
+      │                   │                     │
+create all        store current          stored version?
+  tables          version if newer          │       │
+                                           no      yes
+                                            │       │
+                                        Aggravated  current < stored? ── yes ──> errors
+                                        Exception   │ no
+                                                    updates to run? ── no ──> errors
+                                                    │ yes
+                                              run each update,
+                                              store its version
+                                                    │
+                                             _check_tables()
+                                                    │
+                                        differences? ── yes ──> errors
+                                                    │ no
+                                           store current version
+----
+
+== Selection of the Updates
+
+The versions which need an update are listed in `LIST_UPDATE_VERSIONS` (file `app/update/__init__.py`),
+with only their major and minor parts:
+
+[source,python]
+----
+LIST_UPDATE_VERSIONS: list[Version] = [Version("6.1"), Version("6.2")]
+----
+
+`get_versions_to_update(stored, current)` returns, sorted, the versions `V` of the list such that:
+
+----
+(stored.major, stored.minor) < (V.major, V.minor) <= (current.major, current.minor)
+----
+
+Only the major and minor parts are compared, so a pre-release of a version runs the updates of this version
+(`6.1.0rc1` runs `6.1`), and a later release of the same minor version does not run them again.
+
+Examples with `LIST_UPDATE_VERSIONS = [6.1, 6.2, 7.0]`:
+
+[cols="1,1,2,3"]
+|===
+|Stored |Current |Updates |Why
+
+|`6.0.0` |`6.0.5` |none |patch
+|`6.0.5` |`6.1.3` |`6.1` |
+|`6.1.0` |`6.1.5` |none |`6.1` already applied
+|`6.0.0` |`6.2.0` |`6.1`, `6.2` |in order
+|`6.0.0` |`7.0.0` |`6.1`, `6.2`, `7.0` |
+|`6.0.0` |`6.1.0rc1` |`6.1` |a pre-release runs the updates of its version
+|`6.1.0rc1` |`6.1.0` |none |already applied by the pre-release
+|`6.1` |`6.1.0` |none |stored after the update `6.1`
+|===
+
+[WARNING]
+====
+An update applied by a pre-release is not run again by the next pre-releases or by the release of the same
+version. Changing the update script of `6.1` after `6.1.0rc1` has no effect on a database already at `6.1.0rc1`.
+====
+
+== What an Update Can Do
+
+An update runs only when the structure check finds a difference. An update script must therefore only contain
+changes that the check can see:
+
+* create a new table;
+* add a column;
+* change the type of a column.
+
+These changes must also only *add* or *widen*:
+
+* a new table;
+* a new column, nullable or `NOT NULL` with a default (the default is kept);
+* a wider column: longer `VARCHAR`, `NOT NULL` to `NULL`, `int8` to `int`.
+
+Any other change is not run automatically: dropping, renaming or narrowing a column or a table, nullability,
+default, index, unique constraint, data migration. It is done manually by the administrator, following the
+release notes. A type change which is not a widening is split: the version adds a new column and fills it,
+the old one is dropped manually later, when no running version uses it.
+
+=== Why Only Add
+
+A structure change cannot be rolled back the same way on every database: PostgreSQL can run it in a
+transaction, MariaDB and MySQL commit each `ALTER` at once. Instead of a rollback, the updates only add,
+so that whatever happens the database is *the previous structure plus some new tables or columns*:
+
+* *The previous version of SOGo still runs on it*, whether the update succeeded or failed halfway: its check
+  only looks for the columns it knows, its queries name their columns, and it can still insert rows as the new
+  columns are nullable or have a default. Going back means starting the previous version again.
+* *The new version finishes the job*: the stored version only changes once a script has fully run, so the
+  next start runs the failed script again, once the cause (disk full, lock...) is fixed.
+
+[TIP]
+====
+The release notes still ask the administrators to back up the database before upgrading.
+====
+
+== Writing an Update Script
+
+For a new version `X.Y` which changes the structure:
+
+. Change the tables in `app/config/db/tables.py`. A new database is created from it directly.
+. Write the script `app/update/update_X_Y.py`, with a function `update()` taking no argument.
+. Add `Version("X.Y")` to `LIST_UPDATE_VERSIONS`.
+. Describe the change in the release notes, with the manual steps if any.
+
+Example, `app/update/update_6_1.py`:
+
+[source,python]
+----
+from app.config.db import tables as tbl
+from app.config.settings.ProcessSetting import process_config
+from app.module.common_module import get_sogo6_database
+
+
+def update() -> None:
+    sogo_db_manager = get_sogo6_database(process_config)
+    try:
+        sogo_db_manager.create_table(tbl.TABLE_NEW)
+        sogo_db_manager.create_indexes(tbl.TABLE_NEW)
+        sogo_db_manager.add_column(tbl.TABLE_DOMAIN, tbl.COL_DOMAIN_DESCRIPTION)
+        sogo_db_manager.modify_column(tbl.TABLE_DOMAIN, tbl.COL_DOMAIN_INFO)
+    finally:
+        sogo_db_manager.close()
+----
+
+=== Database Client Methods
+
+The scripts use the methods of `ClientSQL` (file `app/manager/db/ClientSQL.py`), implemented for PostgreSQL and
+MySQL/MariaDB:
+
+[cols="1,3"]
+|===
+|Method |Description
+
+|`create_table(table)` / `create_indexes(table)`
+|Create a new table and its indexes, as on a first start.
+
+|`add_column(table, column, default=None)`
+a|Add a column at the end of the table. Does nothing if the column already exists (PostgreSQL: `ADD COLUMN IF NOT EXISTS`;
+MySQL/MariaDB: checked in `INFORMATION_SCHEMA.COLUMNS` first, as MySQL does not have `IF NOT EXISTS`).
+
+A `NOT NULL` column needs a `default` (`BugException` otherwise). The default fills the existing rows and is
+kept, so the previous version of SOGo can still insert rows without this column.
+On MySQL/MariaDB it is written as an expression, `DEFAULT (value)`, which MySQL requires for JSON and TEXT columns.
+
+|`modify_column(table, column)`
+a|Change the type and the nullability of an existing column to match the given `Column`.
+Only to widen a column (see <<What an Update Can Do>>). PostgreSQL converts the existing values with `USING column::type`.
+
+`Column.is_unique` is ignored: the existing unique constraints are kept and none is added.
+|===
+
+=== Rules
+
+* *Idempotent*: a script may be run again after a failure in its middle, so each step must be safe to run twice.
+  `add_column()` and `modify_column()` are; a data change must check whether it was already done.
+* *Only add or widen* (see <<What an Update Can Do>>).
+* *Not atomic*: each change is committed on its own. A failing script leaves the database partly updated,
+  which the previous version still runs on; the next start runs the whole script again.
+* *No rollback script*: going back means starting the previous version.
+
+== Tests
+
+Tests are in `tests/test_update/test_update.py` and `tests/test_module/test_moduleInitSogo.py`.
+
+* `test_list_update_versions_is_consistent` checks that each version of `LIST_UPDATE_VERSIONS` only has a major
+  and a minor part and that its script exists in `app/update/` with an `update()` function.
+* The scripts are imported from the package `UPDATE_PACKAGE` (`app.update` by default). Tests point it to
+  `tests.test_update.scripts`, which holds test-only scripts (e.g. `update_6_1.py`), to run real scripts without
+  adding them to the product:
+
+[source,python]
+----
+def test_run_update(monkeypatch):
+    monkeypatch.setattr(app.update, "UPDATE_PACKAGE", "tests.test_update.scripts")
+    monkeypatch.setattr(update_6_1, "CALLS", [])
+    run_update(Version("6.1"))
+    assert update_6_1.CALLS == ["update"]
+----
+
+== Limitations
+
+* No script undoes an update: going back means starting the previous version, which works thanks to the add-only rule.
+* Only tables, columns and column types are checked (see <<What an Update Can Do>>).
+* Only one server must start at a time on a database to update: there is no lock between several servers.
