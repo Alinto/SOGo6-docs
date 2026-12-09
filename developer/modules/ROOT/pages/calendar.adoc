@@ -288,6 +288,34 @@ Centralizes all permission logic. Three responsibilities:
 
 Each `CalCalendar` carries a transient `permissions` field populated at read time. The API exposes it as `rights` (`public`, `confidential`, `private`, `can_create_objects`, `can_erase_objects` - the same shape as the sogo6_acl rights blob) on `GET /calendars`, `GET /calendars/<key>` and `GET /events/<event_key>` (the latter resolves the rights on the event's calendar), so the UI knows which actions to enable.
 
+== Shared calendars: rights, subscription and personal name
+
+Two independent notions:
+
+* *Rights* (`sogo6_acl`, see <<Access control (ACL)>>) are decided by the owner through `/calendars/\{key\}/share`. They are the only source of access.
+* *Subscription* (`folders.CALENDAR.SUBS` in the profile of the recipient) is the choice of the recipient to show the calendar in their list. The presence of the key is the subscription. Its entry, `{"display": <bool>, "name": <str>}`, holds the display toggle and the own name of the recipient for the calendar; a bare boolean (former format) is the display toggle alone. A subscription never grants anything: every read keeps resolving the rights.
+
+A share only offers the calendar. The recipient discovers it and subscribes:
+
+* `GET /shared-calendars` - every calendar the user can see without owning it: the direct shares and the "anyone" shares (`<default>`) of the mail domain of the user, each one with `subscribed`. A share granting no visibility class is not listed.
+* `PUT /shared-calendars/\{key\}` with `{"subscribe": 1}` or `{"subscribe": 0}` (booleans accepted too), which never touches the rights:
+** `1` requires VIEW on at least one visibility class (`ModuleCalendar.require_subscribable`), adds the key to SUBS and returns the calendar with `subscribed: true`. An existing subscription keeps its display toggle and its name. A calendar the user cannot see answers `ERROR_CALENDAR_NOT_FOUND`, as an unknown key does; an own calendar answers `ERROR_CALENDAR_CANNOT_SUBSCRIBE_OWN` (S000631).
+** `0` removes the key from SUBS, without checking the rights: a subscription whose share was revoked can still be removed.
+* The owner can subscribe the recipient when sharing, with `"subscribe": true` on an item of the `/share` body. It is ignored for the "anyone" pseudo-user and for rights granting no visibility class.
+* `PATCH /preferences/folders` changes the display toggles only.
+
+The recipient gives a subscribed calendar its own name, without renaming it for its owner and the other recipients:
+
+* `GET /calendars` and `GET /calendars/\{key\}` answer the own name of the recipient when there is one (`ModuleCalendar.with_personal_name`).
+* On `PATCH /calendars/\{key\}` by a recipient, `name` is the own name (`ModuleCalendar.split_personal_update`, stored by `ModuleUserProfile.update_folder_name`; `ERROR_FOLDER_KEY_NOT_FOUND` for a calendar not subscribed). The other fields go to the calendar itself, which only its owner writes (`CalendarPermissions.can_edit_calendar`): they are written first, so that a refused update (403, `ERROR_CALENDAR_ACCESS_DENIED`) does not write the own name either.
+
+`CalendarSources` keeps two sets apart:
+
+* `get_all(uid)` - the access: every calendar owned or shared, subscribed or not. It finds an event by key, serves iMIP and the masking of the ACL: an event of a calendar not subscribed that the user may read still opens.
+* `get_listed(uid, shared_keys)` - the listing: the owned calendars plus the subscribed ones, each one resolved through `get_by_key`, which checks the rights. It serves `GET /calendars`, and `GET /events` and `GET /tasks` without a calendar key.
+
+A subscription whose rights are gone (share removed, rights lowered to `none`, calendar deleted) is left out at read time, without error, and never written back by a read. The "anyone" shares are looked up with an SQL filter on the domain of the owner, then the exact domain is compared.
+
 == Repositories
 
 Repositories are the only classes that issue SQL. All queries use structured `Condition` objects - no string interpolation. `find_by_calendar` applies different SQL conditions for recurring vs non-recurring events, and reads more than 200 object names (`RepositoryEvent._VALUES_PER_READ`) by batches: a client naming thousands of objects never builds one huge query.
