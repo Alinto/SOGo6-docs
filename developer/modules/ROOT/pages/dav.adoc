@@ -21,7 +21,7 @@ The server reuses the business modules of the REST API (xref:calendar.adoc[], xr
        |
        v
   DavHandler.process   protocol of one HTTP method: body, Depth, multistatus
-       |                 ACL, DELETE, GET, HEAD, OPTIONS, PROPFIND, PROPPATCH, PUT, REPORT,
+       |                 ACL, DELETE, GET, HEAD, OPTIONS, POST, PROPFIND, PROPPATCH, PUT, REPORT,
        |                 DavNotAllowedHandler (405)
        v
   DavResource          resource of the path, found by DavResourceResolver: properties, members, content
@@ -74,12 +74,15 @@ A path below the root targets a resource of the tree of the account of the reque
   /dav/<account>/Calendar/<name>/    DavCalendarResource         calendar, members: its objects
   /dav/<account>/Calendar/<name>/<object>
                                      DavCalendarObjectResource   calendar object
+  /dav/<account>/Calendar/outbox/    DavScheduleOutboxResource   scheduling outbox
+  /dav/<account>/Calendar/inbox/     DavScheduleInboxResource    scheduling inbox, always empty
   /dav/<account>/Contacts/           DavAddressBookHomeResource  home of the address books
 ----
 
 * `<account>` is the Basic login, followed by `!<alias>` for an account signed in with an alias (see <<account-alias>>).
 * `<name>` is `personal` for the default calendar (`DAV_DEFAULT_COLLECTION`), the key of the calendar otherwise (see <<calendars>>).
 * `<object>` is the name of a calendar object, the one its client gave it or its UID followed by `.ics` (see <<calendar-objects>>).
+* `outbox` and `inbox` are the scheduling outbox and inbox of the user (see <<post>>), which exist only while the server sends its invitations. They are resolved before the calendars, none of which has these names (keys, `personal`, `<owner>_<name>`), and are not members of the home.
 
 *DavPath* is the only class knowing the layout of the URLs: it builds the paths of an account and normalizes the paths of the requests. *DavResourceResolver* finds the resource of a path and builds `InterfaceDavCalendar`; any other path, of another account included, is answered 404, which does not disclose whether the account exists.
 
@@ -96,7 +99,9 @@ The properties of a business model are never built by hand: a serializer of `app
 [[calendars]]
 === Calendars
 
-The home lists the calendars owned by the user, whatever their source (local, ICS or CalDAV subscription). The calendars shared by other users are neither listed nor found: a default calendar shared by another user would take the path `personal`, held by the default calendar of the user.
+The home lists the calendars the user lists in the web interface (`ModuleCalendar.get_all_calendars`): the ones the user owns, whatever their source (local, ICS or CalDAV subscription), and the ones shared with the user that the user subscribed to (see xref:calendar.adoc#_shared_calendars_rights_subscription_and_personal_name[]). A shared calendar takes the path SOGo 5 gives a subscribed folder, `<owner>_<name>`: the login of the owner escaped as SOGo 5 does (`sogo5_identifier`, `bob@example.org` gives `bob_A_example_D_org`), then `personal` for its default calendar, its key otherwise; a client migrated from SOGo 5 finds its subscriptions again. A calendar shared with the user and not subscribed to is not listed, but found by its path while the user can see it (`ModuleCalendar.get_shared_calendars`): the rights decide the access, the subscription only the listing. Its `displayname` is the own name the user gave it, else its name (`with_personal_name`), as in the web interface.
+
+The objects of a shared calendar are read and written as the REST API does, for the owner of the calendar (`InterfaceDavCalendar._calendar_user_for`, which reads the profile of the owner once per request, for its mail): the calendar module masks the events the rights of the user do not show whole, checks each write, and an event created there is organized by the owner. The user modifies an event only in a class the share lets it modify, and deletes only an event it sees whole: an event shown masked is never written over nor deleted (see xref:calendar.adoc[]). An object the user organizes in a calendar shared with it is refused with 403 and `CALDAV:valid-organizer` (`ERROR_DAV_ORGANIZER_NOT_OWNER`): only an address of the owner organizes a scheduling object of a calendar (RFC 6638 section 3.1, the condition being defined there for a POST to an outbox). A client that sets as organizer the address of the user it signs in, whatever the calendar, cannot send an invitation from a calendar shared with the user.
 
 The default calendar is `personal`, as on SOGo 5: DAVx5 and the Apple clients read the home at each sync, and a calendar found under another name would be deleted and created again on the device. A request may also name it by its key.
 
@@ -165,7 +170,7 @@ A value that is not one of its property is refused with 409 (`ERROR_DAV_PROPERTY
 
 GET answers the content of a calendar object, with its `ETag`, the same as its `getetag`. A GET on a collection is answered 405 (RFC 4918 section 9.4 leaves it to the server). HEAD is answered as GET, the WSGI layer dropping the body.
 
-OPTIONS lists in `Allow` the methods of the resource of the path: `ACL, OPTIONS, PROPFIND, PROPPATCH, REPORT` on a collection, plus `DELETE, GET, HEAD, PUT` on a calendar object.
+OPTIONS lists in `Allow` the methods of the resource of the path: `ACL, OPTIONS, PROPFIND, PROPPATCH, REPORT` on a collection, plus `DELETE, GET, HEAD, PUT` on a calendar object, plus `POST` on the scheduling outbox.
 
 === PUT
 
@@ -187,18 +192,55 @@ DELETE removes a calendar object, answered 204 (RFC 4918 section 9.6), through t
 
 The conditions of the request are checked against the entity tag of the resource (`DavHandler._check_conditions`, RFC 9110 section 13.1): an `If-Match` naming none of its tags, or an `If-None-Match` naming one, is answered 412 (`ERROR_DAV_PRECONDITION_FAILED`), so that a client writes or deletes only the version it read. The entity tag is read before the write, without lock: a write between the two is not seen. The `If` header of WebDAV (RFC 4918 section 10.4) is not evaluated: the CalDAV clients condition their writes with `If-Match`.
 
-[#privileges]
 [[scheduling]]
 === Scheduling
 
-The server sends the iMIP messages of the writes over DAV, as for the REST API (RFC 6638, implicit scheduling), unless the user lets its DAV client send them with the preference `SOGO_U_DO_NOT_SEND_INVIT_FROM_DAV`. `InterfaceDavCalendar.schedules` reads it once in the request, through `ModuleUserProfile`; the messages are built by `ImipBuilder` and sent by `ImipSender`, as by the REST interface. The calendar resources then announce `calendar-auto-schedule` in the `DAV` header of OPTIONS (`DavResource.schedules`, `DAV_AUTO_SCHEDULE_CLASS`): a client leaves the scheduling to the server, Thunderbird sends no mail of its own. Without the announcement, the client sends its messages itself and the server none, so that nobody receives two.
+The server sends the iMIP messages of the writes over DAV, as for the REST API (RFC 6638, implicit scheduling), unless the user lets its DAV client send them with the preference `SOGO_U_DO_NOT_SEND_INVIT_FROM_DAV`. `InterfaceDavCalendar.schedules` reads it once in the request, through `ModuleUserProfile`; the messages are built by `ImipBuilder` and sent by `ImipSender`, as by the REST interface. The principal, the calendar home, the calendars, their objects and the scheduling outbox and inbox then announce `calendar-auto-schedule` in the `DAV` header of OPTIONS (`DavResource.schedules`, `DAV_AUTO_SCHEDULE_CLASS`): a client leaves the scheduling to the server, Thunderbird sends no mail of its own. Without the announcement, the client sends its messages itself and the server none, so that nobody receives two.
 
 * *Creation* - each component of an event the user organizes sends its REQUEST, the series then each occurrence.
 * *Replacement* - by component: the REQUEST of a new revision of an event the user organizes, a client sending its whole object back on any change (the calendar module raises the `SEQUENCE` of a component it changes), the CANCEL of a detached occurrence it deletes, the REPLY of a new answer of the user to an invitation.
 * *Deletion* - the CANCEL of an event the user organizes, else the REPLY declining the invitation (`ImipBuilder.build_decline`, RFC 6638 section 3.2.2.4), unless the client asks for no reply with `Schedule-Reply: F` (section 8.1), which `DavDeleteHandler` reads.
 
-The `SCHEDULE-AGENT` of the organizer and of the attendees decides who receives a message (see xref:calendar.adoc[]). The scheduling inbox and outbox, the `Schedule-Tag` header and the `SCHEDULE-STATUS` parameter (RFC 6638 sections 2, 3.2.10 and 7.3) are not served. A series created with its modified occurrences sends a REQUEST by component.
+The `SCHEDULE-AGENT` of the organizer and of the attendees decides who receives a message (see xref:calendar.adoc[]). The scheduling outbox answers only the busy time requests, and the inbox stays empty (see <<post>>); the `Schedule-Tag` header and the `SCHEDULE-STATUS` parameter (RFC 6638 sections 3.2.10 and 7.3) are not served. A series created with its modified occurrences sends a REQUEST by component.
 
+[[post]]
+=== POST: busy time of the attendees
+
+When an event is prepared, Thunderbird and the Apple clients show the busy time of its attendees, which they ask by a POST to the scheduling outbox of the user (RFC 6638 section 5): Thunderbird one POST per attendee, the Apple clients one for all of them. They find the outbox in the principal (`schedule-outbox-URL`, RFC 6638 section 2.1.1); Thunderbird asks only when the principal also gives `schedule-inbox-URL` and `calendar-user-address-set`.
+
+The outbox and the inbox exist only while the server sends the invitations of the user (`InterfaceDavCalendar.schedules`, see <<scheduling>>), and the principal gives their URLs then only: otherwise both are answered 404. A client sending its invitations itself could take the outbox for explicit scheduling and post its invitations there (RFC 6638 section 2), which the outbox refuses: they would be lost. A user whose client sends its invitations thus has no busy time of the attendees over DAV. SOGo 5 gave its default calendar as outbox: the clients read the URL in the principal again and follow the new one.
+
+* *Outbox* (`DavScheduleOutboxResource`) - an empty collection of type `CALDAV:schedule-outbox`, serving the methods of a collection and POST. `supported-privilege-set` gives `read`, and `schedule-send` holding `schedule-send-invite`, `schedule-send-reply` and `schedule-send-freebusy`, every scheduling privilege of an outbox being declared (RFC 6638 sections 6 and 6.3). The user holds `read` and `schedule-send-freebusy` only (`current-user-privilege-set`): the server sends the invitations and the replies, which are never posted. `max-attendees-per-instance` gives the number of attendees a request may ask (`MAX_FREEBUSY_ATTENDEES`, RFC 4791 section 5.2.9).
+* *Inbox* (`DavScheduleInboxResource`) - a collection of type `CALDAV:schedule-inbox`, always empty: the invitations reach the attendees by mail (iMIP), and the calendars of the local attendees as copies. `supported-privilege-set` gives `read`, and `schedule-deliver` holding `schedule-deliver-invite`, `schedule-deliver-reply` and `schedule-query-freebusy`, as for the outbox. The user holds `read` only: nothing is delivered to the inbox. It answers `calendar-query` and `calendar-multiget` with no object, each href of a `calendar-multiget` getting its 404.
+
+POST on any other resource is answered 405 with its methods (`DavPostHandler`). The body is read as the one of a PUT (`DavCalendarObjectResource.read_body`): `CALDAV:supported-calendar-data` for another type than `text/calendar` or another charset, `CALDAV:max-resource-size` beyond `MAX_EVENT_ICS_BYTES`. `InterfaceDavCalendar.get_busy_times` reads it with `CalFreeBusyRequestDeserializerIcal` of the calendar module, then checks, in this order:
+
+. a VCALENDAR of `METHOD:REQUEST` holding a VFREEBUSY with `DTSTART`, `DTEND` and an `ATTENDEE` (RFC 5546 section 3.3.2), else 400 and `CALDAV:valid-scheduling-message` (`ERROR_CALENDAR_FREEBUSY_INVALID_REQUEST`, `S000615`);
+. at most `MAX_FREEBUSY_ATTENDEES` `ATTENDEE`, the repeated ones included, before any search in the user sources, else 403 and `CALDAV:max-attendees-per-instance` (`S000635`, see xref:calendar.adoc#free-busy[]);
+. an `ORGANIZER`, and a `DTEND` after the `DTSTART`, else 400 and `CALDAV:valid-scheduling-message`;
+. an `ORGANIZER` that is an address of the user, its mail or an alias, whatever its case and the one of `mailto:`, else 403 and `CALDAV:valid-organizer` (`ERROR_DAV_ORGANIZER_NOT_OUTBOX_OWNER`, `S001222`).
+
+A range of more than `MAX_FREEBUSY_DAYS` is not refused, unlike over the REST API: the answer covers its first 30 days, the `DTEND` of the VFREEBUSY brought back; Thunderbird shows the rest as unknown. The headers `Originator` and `Recipient` of Thunderbird, from a draft prior to RFC 6638, are ignored: the body decides.
+
+The answer, 200 in `application/xml`, is a `CALDAV:schedule-response` (RFC 6638 section 10), a `DavScheduleResponse` written by `DavScheduleResponseSerializerXml`: one `response` per address asked, in the order of the request, an address asked twice being answered once (whatever its case, the first spelling kept), with its `recipient`, its `request-status` and, on success, its `calendar-data`:
+
+[cols="1,3"]
+|===
+| Status | Answered for
+
+| `2.0;Success`
+| the user, by its mail or an alias, without search; an account of the user sources holding the address among its addresses, whatever its case (`ModuleUserSource.search_for_all_us`, the search of the autocompletion, with its rules of visibility). The `calendar-data` is a VCALENDAR of `METHOD:REPLY` written by `CalFreeBusyResultSerializerIcal`: one VFREEBUSY with the range, the `ORGANIZER`, the `ATTENDEE` as asked, and the busy time `ModuleCalendar.get_freebusy` computes with the preferences and the addresses of the account (see xref:calendar.adoc#free-busy[]).
+
+| `3.7;Invalid calendar user`
+| an address that is not a `mailto:`, that no account found holds (an external address, an account hidden from the search), or an account without calendar on the server, which has never signed in: a success would show it free all the time.
+
+| `5.1;Service unavailable`
+| an account whose busy time the calendar module fails to compute, logged; the other addresses are answered.
+|===
+
+Gaps: the search of the user sources compares the first mail field of an entry only, so that a colleague asked by another of its addresses is an invalid calendar user; `X-CALENDARSERVER-MASK-UID`, with which the Apple clients leave out the event being edited, is ignored: that event shows its own slot busy.
+
+[[privileges]]
 === Privileges
 
 The privileges defined on a calendar (`supported-privilege-set`, RFC 3744 section 5.3) are `read`, which holds `read-free-busy` (RFC 4791 section 6.1.1), and `write`, which holds `write-properties`, `write-content`, `bind` and `unbind` (RFC 3744 section 3.2). The ones of the user (`current-user-privilege-set`, section 5.4) are written by `CalendarPermissionsSerializerDavProps` from the permissions the calendar module resolves for the user (`CalCalendar.permissions`):
@@ -207,7 +249,7 @@ The privileges defined on a calendar (`supported-privilege-set`, RFC 3744 sectio
 |===
 | Privilege | Granted when
 
-| `read`, `read-free-busy` | always: the calendars listed are the ones the user reads
+| `read`, `read-free-busy` | always: a calendar is listed or found only when the user sees it
 | `write-content` | the level `MODIFY` on one class of visibility at least
 | `bind` | the user creates in the calendar (`can_create`)
 | `unbind` | the user deletes in the calendar (`can_delete`)
@@ -215,7 +257,7 @@ The privileges defined on a calendar (`supported-privilege-set`, RFC 3744 sectio
 | `write` | all the privileges it holds (RFC 3744 section 5.4 lists an aggregate privilege with the ones it holds)
 |===
 
-A calendar of the user is written whole: `read`, `read-free-busy`, `write`, `write-properties`, `write-content`, `bind` and `unbind`. A subscribed calendar is read only, its properties included, which the REST API writes: a client shows a calendar read only without one of the writing privileges. Thunderbird looks for `write`, `write-content`, `write-properties` or `all`, and never clears by itself a calendar it has once shown read only.
+A calendar of the user is written whole: `read`, `read-free-busy`, `write`, `write-properties`, `write-content`, `bind` and `unbind`. A calendar subscribed to a feed (ICS) is read only, its properties included, which the REST API writes. A calendar shared with the user gets the privileges its rights give, never `write-properties`, which only its owner has: a client shows a calendar read only without one of the writing privileges. Thunderbird looks for `write`, `write-content`, `write-properties` or `all`, and never clears by itself a calendar it has once shown read only.
 
 The calendar module checks the rights. When it refuses a write (`ERROR_CALENDAR_ACCESS_DENIED`), the resource written raises a `DavPrivilegeException` naming the privilege lacking and its resource, which the dispatcher writes in `DAV:need-privileges` (RFC 3744 section 7.1.1, appendix B): `bind` on the calendar for a PUT creating an object, `write-content` on the object for a PUT replacing it, `unbind` on the calendar for a DELETE, `write-properties` on the calendar for a PROPPATCH.
 
@@ -266,12 +308,12 @@ Served on every resource (RFC 3253 section 3.8, required by RFC 4791 section 7.1
 [[reports]]
 === Other reports
 
-A resource announces in `supported-report-set` the reports it serves (`DavResource.reports()`): `expand-property` on every resource, plus `calendar-multiget` and `calendar-query` on a calendar object, plus `free-busy-query` on a calendar. Another report, as `sync-collection`, or a report the resource does not serve, is refused with 403 and `DAV:supported-report` (RFC 3253 section 3.6).
+A resource announces in `supported-report-set` the reports it serves (`DavResource.reports()`): `expand-property` on every resource, plus `calendar-multiget` and `calendar-query` on a calendar object and on the scheduling inbox, plus `free-busy-query` on a calendar. Another report, as `sync-collection`, or a report the resource does not serve, is refused with 403 and `DAV:supported-report` (RFC 3253 section 3.6).
 
 [[error-bodies]]
 === Error bodies
 
-An error tied to a condition of the protocol is answered with an XML body naming it (RFC 4918 section 16): `DAV:propfind-finite-depth`, `DAV:supported-report`, `DAV:need-privileges`, `CALDAV:supported-filter`, `CALDAV:valid-filter`, `CALDAV:supported-calendar-data`, `CALDAV:valid-calendar-data`, `CALDAV:valid-calendar-object-resource`, `CALDAV:no-uid-conflict`, `CALDAV:max-resource-size`, `CALDAV:allowed-attendee-scheduling-object-change`. A handler only raises its `RequestException`; the dispatcher looks the condition up and writes the body. The errors of the calendar module refusing the data of a client - not iCalendar (`ERROR_CALENDAR_ICS_PARSE_FAILED`), not one event (`ERROR_CALENDAR_ICS_EVENTS_INVALID`), or a content `CalEvent.validate` refuses - which the REST API answers 400 or 422, are answered 403: a failed precondition (RFC 4791 section 1.3, `DavDispatcher._PRECONDITIONS_FAILED`). The other errors have no body.
+An error tied to a condition of the protocol is answered with an XML body naming it (RFC 4918 section 16): `DAV:propfind-finite-depth`, `DAV:supported-report`, `DAV:need-privileges`, `CALDAV:supported-filter`, `CALDAV:valid-filter`, `CALDAV:supported-calendar-data`, `CALDAV:valid-calendar-data`, `CALDAV:valid-calendar-object-resource`, `CALDAV:no-uid-conflict`, `CALDAV:max-resource-size`, `CALDAV:allowed-attendee-scheduling-object-change`, `CALDAV:valid-organizer`, `CALDAV:valid-scheduling-message`, `CALDAV:max-attendees-per-instance`. A handler only raises its `RequestException`; the dispatcher looks the condition up and writes the body. The errors of the calendar module refusing the data of a client - not iCalendar (`ERROR_CALENDAR_ICS_PARSE_FAILED`), not one event (`ERROR_CALENDAR_ICS_EVENTS_INVALID`), or a content `CalEvent.validate` refuses - and the busy time request over its attendees (`S000635`), which the REST API answers 400 or 422, are answered 403: a failed precondition (RFC 4791 section 1.3, `DavDispatcher._PRECONDITIONS_FAILED`). The other errors have no body.
 
 ----
 <D:error xmlns:D="DAV:"><D:propfind-finite-depth /></D:error>
