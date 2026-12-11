@@ -107,6 +107,39 @@ The inline and cited files of an attendee are dropped, as well as the links to t
 * *Read by whoever sees the event.* `ModuleCalendar.get_event_file` reads the event as `get_event` shows it: the file of an event shown masked is not found (`S000636`, `ERROR_CALENDAR_EVENT_FILE_NOT_FOUND`), and bytes no longer stored answer `S000638` (`ERROR_CALENDAR_EVENT_FILE_GONE`, 410).
 * *Deleted with the series.* The bytes of a file are deleted once the organizer removes or replaces it, or deletes the series, after the attendees' copies are updated; a copy still asking for them gets `S000638`. A deletion the storage refuses is only logged: the write it follows stands, the bytes left behind only take space. Deleting a detached occurrence, the copy of an attendee or a calendar deletes none. A file stored for an event that then cannot be written is deleted; one left behind by a failure after the event is written stays in the storage. A storage that fails while a file is stored writes nothing: `S000609` (`ERROR_CALENDAR_EVENT_UPDATE_FAILED`) for a file sent alone or an update, `S000608` (`ERROR_CALENDAR_EVENT_INSERT_FAILED`) for a new event.
 
+=== REST API
+
+The files are written and read under the event, addressed by its key in the calendar of the user who reads it: an attendee uses the key of their copy. `InterfaceApiCalendarCalendar` calls the file methods of `ModuleCalendar`; a change of files sends no iMIP, as it makes no new revision.
+
+[cols="1,2,2"]
+|===
+|Request |Effect |Answer
+
+|`GET /events/\{event_key\}` (and the listings)
+|The event with `files`: `[{key, filename, mime_type, size}]`, read only. A masked event has none.
+|200
+
+|`POST /events/\{event_key\}/files`
+|Adds the file of the multipart part `file`, named and typed after the part (cleaned by the module).
+|201, the file
+
+|`GET /events/\{event_key\}/files/\{file_key\}`
+|Downloads the bytes of the file.
+|200, the bytes
+
+|`PUT /events/\{event_key\}/files/\{file_key\}`
+|Replaces the file by the one of the part `file`, under a new key (RFC 8607 §3.5); the former key is gone.
+|200, the new file
+
+|`DELETE /events/\{event_key\}/files/\{file_key\}`
+|Removes the file, from the event and from the copies of the attendees.
+|200, `data: null`
+|===
+
+* *Upload.* The views declare `accepted_content_types = {"multipart/form-data"}`: a JSON body is refused with `S000205` (400), a request without the part `file` with 422. A request beyond `MAX_HTTP_REQUEST_BYTES` (10 MB plus the multipart framing) is refused by Flask with 413 before the module.
+* *Download.* Whatever its type, a file is served as `Content-Type: <stored type>`, `Content-Disposition: attachment; filename*=UTF-8''<name, percent-encoded>` (RFC 6266, RFC 5987), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: sandbox` and `Cache-Control: private, no-store`: an HTML page or an SVG image a user stored is saved, never rendered nor run in the origin of the webmail, and a private file is kept out of the caches. The name returned in `files` is free text, to be escaped by the client like the title.
+* *Errors.* A user who does not see the event, or the key of a file through another event, gets 404 (`S000605`, `S000636`): the bytes of a file are only ever read through an event that lists it. An attendee who writes a file gets `S000618`, a user without the right to modify the event `S000620`; beyond `MAX_EVENT_FILES`, `S000637`; a file whose bytes are no longer stored, `S000638` (410).
+
 == Calendar sources
 
 `CalendarSource` is an abstract base class with a fixed processing pipeline:
