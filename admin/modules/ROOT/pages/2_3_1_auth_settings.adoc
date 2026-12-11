@@ -74,7 +74,7 @@ How it works:
 * The login is counted as typed, without case: `John` and `john` are the same. The domain picked on the login page (`SOGO_S_LOGIN_DOMAINS`)
 is part of it. With `US_LDAP_BIND_FIELD`, two logins of the same person (e.g. `john` and `john@sogo.nu`) are counted separately.
 * The counters are kept in Redis, shared by all SOGo workers and servers, and expire by themselves.
-* A blocked login gets the error `S000219` (HTTP 429).
+* A blocked login gets the error `S000233` (HTTP 429).
 
 [NOTE]
 ====
@@ -84,12 +84,144 @@ consider a longer `SOGO_D_LOGIN_CHECK_TIME_SPAN`.
 ====
 
 
-You can set rules abour Multi-factor Authentication (MFA) (NOT IMPLEMENTED)
+==== Multi-factor authentication (MFA)
 
-* **SOGO_D_LOGIN_MFA**: a boolean, default to True. Allow users to set or not MFA (Legacy parameter)
-* **SOGO_D_LOGIN_MFA_METHOD**: list of strings. MFA method allowed to set. Only 'totp' for now.
-* **SOGO_D_LOGIN_MFA_FORCE**: aboolean, default to False. Force users to set MFA after login. (Force means := if the user login via SOGo,
-it will have a view to setup this before accessing its mails. If they use Outlook/Thunderbird, nothing happend.)
+With MFA, SOGo asks for a second factor after a valid password: a code given by a method the user has set up.
+
+* Only `totp` is available for now: a 6-digit code from an authenticator app (Google Authenticator, Microsoft Authenticator,
+FreeOTP, Aegis...), which changes every 30 seconds.
+* MFA only applies to the SOGo login with a password (`SOGO_D_AUTH_TYPE = plain`). With an SSO, the identity provider handles it.
+* Other clients that log in with the password (e.g. Outlook, Thunderbird) are not asked for a code.
+
+===== Settings
+
+MFA is active only if **SOGO_D_LOGIN_MFA** is True **and** **SOGO_D_LOGIN_MFA_METHOD** is not empty.
+
+* **SOGO_D_LOGIN_MFA**: a boolean, default to True. Allow users to set up an MFA method. The other `SOGO_D_LOGIN_MFA_*` settings are only used when it is True.
+* **SOGO_D_LOGIN_MFA_METHOD**: a list of strings, empty by default. The methods users can choose from. Only `totp` for now.
+* **SOGO_D_LOGIN_MFA_FORCE**: a boolean, default to False. Every user must have a method: a user without one must set it up right after the password,
+before reaching SOGo, and cannot remove it. It cannot be True if **SOGO_D_LOGIN_MFA_METHOD** is empty.
+* **SOGO_D_LOGIN_MFA_TOTP_ISSUER**: a string of 1 to 64 characters, default to `SOGo`. The name shown next to the account in the authenticator app.
+Changing it only affects new setups.
+* **SOGO_D_LOGIN_MFA_TOTP_PREVIOUS_CODES**: an integer from 0 to 2, default to 1. Number of previous codes (30-second steps) still accepted,
+for a user who types slowly. 0 accepts only the current code.
+* **SOGO_D_LOGIN_MFA_TOTP_NEXT_CODES**: an integer from 0 to 2, default to 1. Number of next codes accepted, for a device whose clock is ahead of the server.
+
+Security policy. The bounds are enforced: a value too high would silently remove the protection.
+
+* **SOGO_D_LOGIN_MFA_VERIFY_TTL**: an integer from 60 to 900, default to 300. Seconds the user has to type the code after the password.
+* **SOGO_D_LOGIN_MFA_ENROLL_TTL**: an integer from 300 to 1800, default to 600. Seconds the user has to finish a setup (the forced one after the password,
+or the one started in the preferences).
+* **SOGO_D_LOGIN_MFA_MAX_ATTEMPTS**: an integer from 1 to 10, default to 5. Wrong codes allowed for one login. After that, the user must type the password again.
+* **SOGO_D_LOGIN_MFA_RL_USER_MAX**: an integer from 3 to 50, default to 10. Failures allowed per user during **SOGO_D_LOGIN_MFA_RL_USER_WINDOW**.
+* **SOGO_D_LOGIN_MFA_RL_USER_WINDOW**: an integer from 60 to 3600, default to 300. Window of the limit above, in seconds.
+* **SOGO_D_LOGIN_MFA_RL_USER_DAILY_MAX**: an integer from 10 to 200, default to 30. Failures allowed per user in 24 hours.
+
+There is also a limit per client IP, for all domains together, in the process settings: `SOGO_P_MFA_RL_IP_MAX` and `SOGO_P_MFA_RL_IP_WINDOW`.
+The TOTP keys are encrypted with `SOGO_P_MFA_KEY`. See xref:2_1_process_settings.adoc[].
+
+===== What users do
+
+In the preferences (Security), a user can:
+
+* **Set up a method**: SOGo asks for the password, then shows a QR code and the key (for manual entry). The user confirms with one code from the app.
+Nothing is saved before this code is valid.
+* **Replace the method** (e.g. new phone): same as above, but SOGo asks for a code of the current method instead of the password.
+* **Remove the method**: SOGo asks for a code. Not possible when **SOGO_D_LOGIN_MFA_FORCE** is True.
+
+Setting up, replacing or removing a method logs the user out of all their other SOGo sessions.
+
+At login, a user with a method types the password, then the code. With **SOGO_D_LOGIN_MFA_FORCE**, a user without a method types the password,
+then sets up a method: the confirmation code counts as the second factor and the user is logged in.
+
+Other cases:
+
+* The TOTP key is generated when the user starts a setup, never before. It is shown only once, and stored encrypted.
+* A code can only be used once, even within its 30 seconds.
+* If you remove `totp` from **SOGO_D_LOGIN_MFA_METHOD**, or set **SOGO_D_LOGIN_MFA** to False, users are no longer asked for a code.
+Their methods are kept: they work again if you allow `totp` back.
+
+===== Lost device
+
+A user who lost their device cannot log in any more. The admin resets their MFA with the admin API:
+
+----
+DELETE /api/admin/v1/users/<uid>/mfa
+----
+
+This removes the method of the user, clears their failure counters (see below) and logs them out of all their sessions.
+At the next login, the user can log in with the password only, or must set up a new method if MFA is forced.
+
+[NOTE]
+====
+There is no button for this in the admin panel yet.
+====
+
+===== Protection against brute force
+
+A code has 6 digits: an attacker must not be able to try them all. SOGo limits the failures at several levels:
+
+* The code is only asked after a valid password. In between, the user has a temporary MFA session (valid **SOGO_D_LOGIN_MFA_VERIFY_TTL** seconds),
+which gives access to nothing but the code check.
+* Per login: after **SOGO_D_LOGIN_MFA_MAX_ATTEMPTS** wrong codes, the MFA session is deleted and the user must type the password again.
+* Per user: **SOGO_D_LOGIN_MFA_RL_USER_MAX** failures per **SOGO_D_LOGIN_MFA_RL_USER_WINDOW**, and **SOGO_D_LOGIN_MFA_RL_USER_DAILY_MAX** failures in 24 hours.
+* Per client IP: `SOGO_P_MFA_RL_IP_MAX` failures per `SOGO_P_MFA_RL_IP_WINDOW` (process settings). IPv6 addresses are counted per /64.
+
+How it works:
+
+* A failure is a wrong code (at login, in a setup, to replace or remove a method) or a wrong password in the setup of the preferences.
+A valid code is not counted.
+* Each attempt is counted before the code is checked, so many requests sent at the same time cannot go over the limits.
+* The counters are kept in Redis, shared by all SOGo workers and servers. Each window starts at the first attempt and the counter expires
+by itself at its end (fixed window, not sliding).
+* When a limit is reached, the code is not checked any more: the user gets the error `S000220` (HTTP 429) until the counter expires.
+
+With the default values, an attacker who knows the password can try about 30 codes a day, each with about 3 chances in a million to be right.
+
+[WARNING]
+====
+Someone who knows the password of a user can type wrong codes on purpose: the user then reaches the daily limit and cannot log in for up to 24 hours.
+
+If this happens, the password of the user is known by someone else: change it first. Then reset the MFA of the user (see "Lost device" above),
+which also clears the counters. The event `daily_limit_reached` is logged when a user reaches the daily limit.
+====
+
+[WARNING]
+====
+Behind a reverse proxy, set `SOGO_P_PROXY_FIX_X_FOR` (process settings). Otherwise SOGo sees the IP of the proxy for every client:
+all users share the same IP counter, and a few hundred wrong codes block the MFA login of everybody.
+====
+
+===== Logs
+
+MFA events are logged by the logger `sogolog.mfa`, as `event=<name> uid=<uid> ip=<ip>`. Codes, keys and passwords are never logged.
+
+* Failures: `login_code_failed`, `enrollment_code_failed`, `replace_code_failed`, `disable_code_failed`, `enrollment_password_failed`.
+* Limits: `rate_limited`, `daily_limit_reached`, `mfa_session_killed`.
+* Changes: `enrollment_started`, `enrollment_confirmed`, `disabled`, `admin_reset`, `sessions_revoked`.
+* Login: `challenge_started`, `enrollment_required`, `login_success`, `login_success_after_enrollment`.
+
+===== Errors
+
+[cols="1,1,4"]
+|===
+|Code |HTTP |Meaning
+
+|S000218 |401 |The MFA session is invalid or expired: log in again.
+|S000219 |400 |Wrong code.
+|S000220 |429 |Too many failures for the user or the IP: try again later.
+|S000221 |403 |MFA is forced for the domain: the method cannot be removed.
+|S000222 |400 |Method not allowed for the domain.
+|S000223 |400 |Several methods are allowed: the method must be given.
+|S000224 |400 |No setup in progress, or it expired.
+|S000225 |400 |MFA is not enabled for the domain.
+|S000226 |404 |The user has no method.
+|S000227 |400 |A code of the current method is needed to replace it.
+|S000228 |500 |The TOTP key cannot be decrypted (`SOGO_P_MFA_KEY` changed?): reset the MFA of the user.
+|S000229 |400 |The password is needed to set up the first method.
+|S000230 |400 |Wrong password.
+|S000231 |401 |Too many wrong codes for this login: log in again.
+|===
 
 === Openid SSO
 

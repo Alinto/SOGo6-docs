@@ -143,6 +143,67 @@ If you change the value just like that, all those data will be lost. To change t
 * Update `SOGO_AES_ENC_KEY` in `process.conf` (or in the environment, which has priority)
 * Restart SOGo 6
 
+'''
+
+* **SOGO_P_MFA_KEY**: string, empty or at least 32 characters.
+
+Key used to encrypt the MFA keys of the users (TOTP) in the database. See the MFA part of xref:2_3_1_auth_settings.adoc[].
+It is independent from `SOGO_P_VOUCHER_SECRET`, so you can change the voucher secret (e.g. after an incident) without losing the MFA setups.
+
+[WARNING]
+====
+If it is empty, the key is derived from `SOGO_P_VOUCHER_SECRET`, and changing the voucher secret makes every MFA key unreadable.
+Only leave it empty for development. SOGo logs a warning at startup.
+====
+
+* **SOGO_P_MFA_KEY_PREVIOUS**: string, empty by default. Previous MFA keys, comma separated, only used to decrypt.
+
+To change `SOGO_P_MFA_KEY`:
+
+* Put the current value in `SOGO_P_MFA_KEY_PREVIOUS`
+* Put the new value in `SOGO_P_MFA_KEY`
+* Restart SOGo 6
+
+New setups are encrypted with the new key, the existing ones stay readable with the previous one.
+The existing MFA keys are not encrypted again: keep the previous key as long as users set up before the change still use their method.
+
+If `SOGO_P_MFA_KEY` changes without keeping the old value, the users who have a method cannot log in any more (error `S000228`):
+the admin must reset their MFA and they set it up again.
+
+== Reverse proxy
+
+* **SOGO_P_PROXY_FIX_X_FOR**: integer from 0 to 5, default to 0. Number of reverse proxies in front of SOGo 6.
+
+SOGo 6 uses the IP of the client for the limits per IP and in the logs. Behind a reverse proxy (nginx, HAProxy, a load balancer...),
+the connection comes from the proxy, so SOGo 6 sees the IP of the proxy for every client. Each proxy adds the IP it received the request from
+at the end of the `X-Forwarded-For` header. With this setting at N, SOGo 6 takes the N-th IP from the end of this header as the client IP.
+
+* 0: the header is ignored, the client IP is the one of the connection. Use it when the clients connect directly to SOGo 6.
+* 1: one proxy (e.g. nginx in front of SOGo 6).
+* 2: two proxies (e.g. a load balancer, then nginx).
+
+[WARNING]
+====
+Set the exact number of proxies:
+
+* too low: the IP of a proxy is taken for every client, and all clients share the same limits.
+* too high: SOGo 6 reads a value written by the client itself, which can then fake its IP and get around the limits per IP.
+====
+
+Each proxy must add the client IP to `X-Forwarded-For` (nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`).
+
+== MFA
+
+Limit of MFA failures per client IP, for all domains together. The limits per user are domain settings, see xref:2_3_1_auth_settings.adoc[].
+
+* **SOGO_P_MFA_RL_IP_MAX**: integer, minimum 10, default to 200. Failures allowed per client IP (IPv6: per /64) during `SOGO_P_MFA_RL_IP_WINDOW`.
+* **SOGO_P_MFA_RL_IP_WINDOW**: integer from 60 to 3600, default to 300. Window of the limit above, in seconds.
+
+[NOTE]
+====
+Keep `SOGO_P_MFA_RL_IP_MAX` high: all the users of a company behind one NAT share the same IP. The limits per user are the main protection.
+====
+
 == Init
 
 * **SOGO_INIT_SYSTEM_SETTINGS_PATH**: str = ""
