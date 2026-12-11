@@ -54,10 +54,14 @@ and calendar export is not available yet.
 
 * *SOGO_D_AUTOCOMPLETION_MIN_LEN*: integer greater than or equal to 2, defaults to 3. Number of characters a user must type before SOGo searches the User Sources and
 address books for suggestions (mail recipients, event attendees, sharing...). With the default value, the search starts at the third character.
+* *SOGO_D_AUTOCOMPLETION_LIMIT*: integer from 1 to 100, defaults to 25. Maximum number of suggestions returned for each kind of result: the user's
+contacts, the user's distribution lists, and the global address books (all the User Sources shown as address books, together). Suggestions from a database
+User Source are sorted by its `US_FIELD_CN` field.
 
 [NOTE]
 ====
-Each search is a query to your User Sources (LDAP or database). A low value means more and broader queries.
+Each search is a query to your User Sources (LDAP or database). A low `SOGO_D_AUTOCOMPLETION_MIN_LEN` means more and broader queries.
+With a large directory, a short search such as "ar" can match thousands of users: only the first `SOGO_D_AUTOCOMPLETION_LIMIT` are returned.
 ====
 
 == API rate limit
