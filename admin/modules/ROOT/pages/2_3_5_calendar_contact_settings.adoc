@@ -33,6 +33,16 @@ large calendars faster on phones.
 * *SOGO_D_CARDAV_PUBLIC_ACCESS_ENABLE* (NOT IMPLEMENTED): boolean, defaults to False. Only used if `SOGO_D_CARDAV_ENABLED` is True.
 Allow public (unauthenticated) CardDAV access to the address books users have made public.
 
+== Files of the invitation mails
+
+* *SOGO_D_CALENDAR_INVITATION_FILES_ENABLED*: boolean, defaults to True. Attach the files of an event to the invitation mails its organizer sends, also the one sent again when a file is added, replaced or removed. When False, the mails carry no file; a change of files still sends the invitation again, without them. The attendees on the server see the files in their calendar either way.
+* *SOGO_D_CALENDAR_INVITATION_FILES_SIZE_LIMIT_MB*: integer, in MB, defaults to 5. The total size of the files attached to one invitation mail; 0 means no limit. The files beyond it are not attached, only named in the mail.
+
+[IMPORTANT]
+====
+The limit counts the size of the files, not of the mail: their encoding makes the mail about 37% bigger. Keep it below the message size your mail server accepts (Postfix: `message_size_limit`, 10 240 000 bytes by default), or the invitations are refused.
+====
+
 == Public calendar links
 
 * *SOGO_D_CALENDAR_PUBLIC_LINK_ENABLED*: boolean, defaults to True. Allow users to publish a calendar through a public link: a secret URL to an `.ics` file
