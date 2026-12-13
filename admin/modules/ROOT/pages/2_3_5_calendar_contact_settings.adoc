@@ -15,11 +15,16 @@ to sync with a server. SOGo 6 does not serve them yet: these settings have no ef
 This is not the same as adding a remote CalDAV calendar in SOGo (a calendar hosted on another server, that SOGo reads), which does not depend on these settings.
 ====
 
-* *SOGO_D_CALDAV_ENABLED* (NOT IMPLEMENTED): boolean, defaults to True. Allow users to access their calendars with a CalDAV client.
+* *SOGO_D_CALDAV_ENABLED*: boolean, defaults to True. Allow users to access their calendars with a CalDAV client.
 
 The two following settings are only used if `SOGO_D_CALDAV_ENABLED` is True:
 
-* *SOGO_D_CALDAV_PUBLIC_ACCESS_ENABLE* (NOT IMPLEMENTED): boolean, defaults to False. Allow public (unauthenticated) CalDAV access to the calendars users have made public.
+* *SOGO_D_CALDAV_PUBLIC_ACCESS_ENABLE*: boolean, defaults to False. Allow public (unauthenticated) CalDAV access. Implemented for the busy time of the accounts of the domain, that Outlook reads without signing in at `https://<host>/dav/public/<address>/freebusy.ifb`; not implemented yet for the calendars users have made public.
+
+[NOTE]
+====
+Anyone knowing an address of the domain then reads its busy periods (without their titles) and learns whether it has an account. Restrict the `/dav/public/` and `/SOGo/dav/public/` paths to the network of the company at the reverse proxy when needed.
+====
 * *SOGO_D_CALDAV_START_TIME* (NOT IMPLEMENTED): integer, defaults to 0. Limit the events returned to CalDAV clients to the last `SOGO_D_CALDAV_START_TIME` days.
 0 means no limit.
 
