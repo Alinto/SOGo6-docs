@@ -1,0 +1,154 @@
+= Client configuration
+
+The client configuration gives each user what configures their clients at once (mail, calendars, contacts), and gives
+the mail clients the servers of a domain they discover from an address:
+
+* the configuration profile of the Apple clients (iOS, iPadOS, macOS), downloaded by a link used once;
+* the link that opens the login screen of DAVx5 on Android, with the URL and the login filled in;
+* the parameters to type in any other client;
+* the Mozilla autoconfig document (Thunderbird, K-9, Evolution, KMail) and the Autodiscover POX answer (Outlook,
+  eM Client) of the domain of an address, at the addresses the protocols set, out of the API.
+
+No configuration holds a password: the client asks it. The administration side (settings, reverse proxy, DNS) is in
+the administration guide, page "Client configuration".
+
+== Architecture
+
+----
+  API (ApiClientConfig)                       discovery (DiscoveryClientConfig), out of /api:
+  blueprint ClientConfig, /client-configs     /mail/config-v1.1.xml, /autodiscover/autodiscover.xml...
+       |                                           |
+       v                                           v
+  InterfaceApiClientConfig  -- derives from --> InterfaceClientConfig
+  reads the user, the settings of its         what a domain gives (switch, password, mail account),
+  domain and its address books, builds        and the discovery: checks the address, reads the
+  the configuration and hands it to the       settings of its domain, builds its mail account and
+  serializer of the client                    hands it to the serializer of the protocol
+       +--> ModuleContact                          |
+       +--> ModuleUserSource                       |
+       +--> ModuleClientConfig                     |
+       |                                           |
+       +-------------------+-----------------------+
+                           |
+                           v
+  app/manager/clientconfig              the formats: models (ClientConfig...) and serializers, standard library only
+  app/manager/dav (DavConst, DavLayout) the names of the DAV tree, shared with the DAV server
+----
+
+Both are served by the REST application, always deployed: the discovery of the mail servers does not depend on the DAV
+server. `InterfaceClientConfig` serves the mail clients, without credentials, and holds what a domain gives whoever
+asks (`_domain_refusal`, `_mail`). `InterfaceApiClientConfig` derives from it and serves the webmail: the address books
+of the user (`ModuleContact`, one CardDAV account each on macOS), the directories listed whole (`ModuleUserSource`,
+`US_AUTO_SEARCH`) and the downloads (`ModuleClientConfig`).
+
+`app/manager/clientconfig` is a library of formats, as `app/manager/dav/protocol` is for WebDAV: it knows no module,
+reads no setting and imports neither Flask nor `app/dav`. The interface builds its models from what the modules give;
+adding a client is adding a serializer. What is proper to a client lives in a subclass of a serializer.
+
+== Models
+
+`ClientConfig` is the configuration of the clients of a user, or of the users of a domain for a discovery:
+
+* `login`, `address`, `display_name`, and `organization`, the domain, which labels the accounts;
+* `mail` (`ClientConfigMail`): the IMAP server and the submission server (`ClientConfigServer`: host, port,
+  `ClientConfigSecurity` `None`, `SSL/TLS` or `StartTLS`, and the login, None for the address the user types);
+* `caldav` and `carddav` (`ClientConfigDav`): the origin of the DAV server, the path of the principal and the login;
+* `address_books` (`ClientConfigAddressBook`): the address books given an account of their own on macOS, with the
+  login and the principal of their alias.
+
+Each account is None when the domain does not give it. `AutodiscoverRequest` is the address and the schema of answer
+of an Autodiscover request.
+
+== Serializers
+
+[cols="2,1,3"]
+|===
+| Serializer | Output | Content
+
+| `ClientConfigSerializerMobileconfig` | plist XML | Profile of iOS: `com.apple.mail.managed`, `com.apple.caldav.account`, one `com.apple.carddav.account`. Not signed. The principal path is encoded only where a path requires it (the `@` of the login is kept): the calendar daemon of macOS encodes it again, `%40` would reach the server as `%2540`.
+| `ClientConfigSerializerMobileconfigMacos` | plist XML | Profile of macOS: one CardDAV account per address book, on the alias of the login (see xref:dav.adoc#account-alias[]).
+| `ClientConfigSerializerDavx5Url` | link | `davx5://<login>@<host>[:port]<principal>`, `caldav://` without TLS; the login and the path percent-encoded.
+| `ClientConfigSerializerDict` | dict | The parameters to type: IMAP, SMTP, URL of the principal and login of CalDAV and CardDAV.
+| `ClientConfigSerializerAutoconfigXml` | XML | Mozilla `clientConfig` 1.1, login `%EMAILADDRESS%`. No CalDAV nor CardDAV element: Thunderbird ignores them and uses the well-known URIs (RFC 6764).
+| `ClientConfigSerializerAutodiscoverXml` | XML | Autodiscover POX (`outlook/responseschema/2006a`), an IMAP and an SMTP protocol.
+| `AutodiscoverRequestDeserializerXml` | `AutodiscoverRequest` | The address and the schema of answer, whatever their namespace. A document type is refused (`SafeXml`).
+|===
+
+The identifiers of a profile and of its payloads derive from the login and the domain: installing the profile again
+replaces the one installed before. The profiles of SOGo 5 (one per calendar or address book, other identifiers) are
+not replaced: they are removed by hand.
+
+== What is given
+
+A domain configures the clients unless `SOGO_D_CLIENT_CONFIG_ENABLED` (user module settings, True by default) is off:
+`ERROR_CLIENT_CONFIG_DISABLED` (S001604, 403) then, and an empty 404 from the discovery. A download link already given
+stays valid until it expires.
+
+* *Mail* - when the public IMAP and submission servers of the domain are set (`SOGO_D_IMAP_SERVER_PUBLIC`,
+  `SOGO_D_SMTP_SERVER_PUBLIC`, with their port and encryption). The logins are the ones of the user on each server,
+  as the webmail uses them (`login_mail_server` for IMAP, `login_mail_outgoing` for SMTP), else the address.
+* *DAV* - when the public URL of the DAV server is set (`SOGO_D_DAV_URL_PUBLIC`, `https://host[:port]` only: a client
+  sends its password with Basic, which the DAV server refuses without TLS) and the domain serves CalDAV (the DAV
+  server refuses the logins of a domain without CalDAV); CardDAV as well when the domain serves it. The login is the
+  uid, the principal `/dav/<uid>/`.
+* *Address books of macOS* - the address books of the user and the ones it subscribed to, named as in the DAV paths
+  (`DavLayout.addressbook_name`), then the directories listed whole (`US_AUTO_SEARCH`), named after their source.
+* *Nothing* - for a domain whose users do not sign in with a password (`SOGO_D_AUTH_TYPE` other than `plain`): they
+  have no password to type, and the DAV server refuses them. `ERROR_CLIENT_CONFIG_NOTHING_TO_CONFIGURE` (S001601),
+  as for a domain that gives neither mail nor DAV.
+
+== API
+
+All under `/api/user/v1/client-configs`:
+
+[cols="1,2,3"]
+|===
+| Method | Path | Answer
+
+| GET | `` | `clients` (`ios`, `macos`, `davx5` with its `link` when DAV is given) and `manual`, the parameters to type. S001604 when the domain turned it off, S001601 when nothing is given.
+| POST | `/\{client\}/download` | For `ios` and `macos`: `url`, the absolute link of the download (`SOGO_P_PUBLIC_BASE_URL`), and `expires_in`, 300. S001600 for an unknown client, S001602 for `davx5`, S001604 when the domain turned it off.
+| GET | `/downloads/\{token\}` | Public. The profile (`application/x-apple-aspen-config`, attachment `<domain>.mobileconfig`, the name encoded as RFC 6266 when it is not ASCII), once. S001603 for a token unknown, expired or used.
+|===
+
+The download works so because Safari installs a profile it opens itself, not one fetched by the webmail: the webmail
+asks the link, then opens it, or shows it as a QR code for a phone.
+
+== Downloads
+
+`ModuleClientConfig` keeps a profile `CLIENT_CONFIG_DOWNLOAD_SECONDS` (300 s) under a random token
+(`secrets.token_urlsafe`, 32 bytes) and gives it once: the read and the removal are one operation of the cache
+(`ClientRedis.pop`, GETDEL). The cache key is the SHA-256 of the token, so that the token never reaches the logs of the
+cache; the route logs its first 8 characters only. The profile is kept as built: the public route does not rebuild the
+user.
+
+== Discovery
+
+The discovery answers at the addresses the clients ask, set by the protocols: they are not versioned as the API, and
+the reverse proxy routes them to the REST server without rewriting them. They are the only routes of the REST server
+out of `/api`: a Flask blueprint (`app/api/discovery`, not a Smorest one, out of the OpenAPI document) that
+`create_app` registers at the root once SOGo is configured. None of the middlewares of the API applies to it (JSON
+envelope, Content-Type, authentication), and its answers are plain XML.
+
+[cols="1,2,3"]
+|===
+| Method | Path | Answer
+
+| GET, HEAD | `/mail/config-v1.1.xml?emailaddress=`, `/.well-known/autoconfig/mail/config-v1.1.xml?emailaddress=` | The autoconfig document (`text/xml`), or an empty 404.
+| POST | `/autodiscover/autodiscover.xml`, `/Autodiscover/Autodiscover.xml` | The Autodiscover answer (`text/xml`); an empty 400 for a body that cannot be read, an empty 404 otherwise.
+|===
+
+The paths are case sensitive: Outlook asks the first spelling of Autodiscover, other clients the second. Before SOGo is
+configured, the routes do not exist: a client gets a 404 and tries its next way.
+
+The discovery answers for the domain of the address, without looking the address up: it tells nothing of the accounts.
+The address is checked before any setting of its domain is read: a single `@`, no space nor character that is not
+printable, and a domain the login rules accept (`SystemSettingsObj.is_login_domain_allowed`: `SOGO_S_DOMAINLESS_LOGIN`,
+`SOGO_S_REJECT_UNKNOWN_DOMAIN`, `SOGO_S_KNOWN_DOMAIN`). The settings are then the ones of its domain, read as for a
+user of that domain (`init_get_user_domain_settings`). The domain of the address is put in lower case, its local part
+kept as is (`lower_login_domain`). The discovery answers a domain that configures the clients, signs in with a password
+and whose mail account is set; an empty 404 otherwise. Without rejection of the unknown domains, any domain gets the
+settings of the default domain: the discovery is only reached through the names the reverse proxy routes.
+Autodiscover answers the schema of Outlook only.
+
+Known limit: a domain whose IMAP login is not the address (`US_MAIL_SERVER_LOGIN`) gets the address as login by the
+discovery; the profiles have the real login.

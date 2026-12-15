@@ -121,6 +121,16 @@ register_route(admin_api, cs.API_ADMIN, sogo_state)
 
 Registers all routes for both APIs. This process is detailed in the <<Route Registration Process>> section.
 
+[source,python]
+----
+if sogo_state == cs.SOGO_OK:
+    app.register_blueprint(discovery_blueprint)
+----
+
+Once SOGo is configured, registers at the root the discovery of the mail servers (Mozilla autoconfig, Autodiscover):
+the only routes out of `/api`, at the addresses their protocols set, without version, JSON envelope nor
+authentication. None of the interceptors below applies to them (see xref:clientconfig.adoc[]).
+
 === 5. CORS Configuration
 
 [source,python]
@@ -183,6 +193,7 @@ Flask App
 
 * *User API*: `/api/user/v1/...`
 * *Admin API*: `/api/admin/v1/...`
+* *Discovery of the mail servers*, out of the API: `/mail/config-v1.1.xml`, `/.well-known/autoconfig/mail/config-v1.1.xml`, `/autodiscover/autodiscover.xml`
 
 Example endpoints:
 

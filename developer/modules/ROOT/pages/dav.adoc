@@ -43,6 +43,7 @@ The main building blocks:
 * *InterfaceDavCalendar* - Reads the calendars and their events through `ModuleCalendar` and converts them with the serializers the resolver gives it (see <<calendar-objects>>). A resource never calls a module. It serves the clients that follow the RFCs; the client of a vendor that departs from them is served by the subclass of its vendor, `InterfaceDavCalendarApple` or `InterfaceDavCalendarOutlook`, which overrides what differs.
 * *DavTag* - The tags clients compare to find what changed (see <<tags>>).
 * *app/manager/dav/protocol* - The XML of WebDAV, CalDAV and CardDAV, without Flask nor business model (see <<xml>>).
+* *DavConst* and *DavLayout* (`app/manager/dav`) - The names of the DAV tree, as SOGo 5 named them: the root `/dav/`, the name of the default collections and the separator of an account alias (`DavConst`), the login and the principal of an account alias, the name of an address book in the paths (`DavLayout`). `DavPath`, `InterfaceDavContact` and the client configuration (xref:clientconfig.adoc[]) share it, so that a profile names an address book as the server does.
 
 The DAV server follows the layers of the other entry points (xref:1_4_archi_interfaces.adoc[], xref:agent.adoc[]): `InterfaceDav*` live next to `InterfaceApi*` and `InterfaceAgent*`. It never imports the REST layer (`app.api`): no Smorest, no JSON middleware, no `ApiBaseResponse`.
 

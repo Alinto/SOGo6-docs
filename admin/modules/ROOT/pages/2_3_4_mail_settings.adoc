@@ -52,6 +52,19 @@ With `None`, passwords are sent unencrypted. Only use it when SOGo and the serve
 These settings can be overridden per user with the User Source setting `US_IMAP_HOST_FIELDNAME`. Only use it if you are migrating from SOGo 5 and already relied on it.
 ====
 
+=== Servers given to the clients
+
+The servers as the mail clients of the users reach them, given in the configuration of their clients (see
+xref:3_0_client_configuration.adoc[]). They often differ from the ones SOGo reaches inside its network. The mail
+account is given only when both hosts are set.
+
+* *SOGO_D_IMAP_SERVER_PUBLIC*: a string, defaults to empty. The hostname of the IMAP server for the clients.
+* *SOGO_D_IMAP_PORT_PUBLIC*: integer between 1 and 65535, defaults to 993.
+* *SOGO_D_IMAP_ENCRYPTION_PUBLIC*: defaults to `SSL/TLS`. See <<Connection settings>>.
+* *SOGO_D_SMTP_SERVER_PUBLIC*: a string, defaults to empty. The hostname of the submission server for the clients.
+* *SOGO_D_SMTP_PORT_PUBLIC*: integer between 1 and 65535, defaults to 465 (implicit TLS, RFC 8314).
+* *SOGO_D_SMTP_ENCRYPTION_PUBLIC*: defaults to `SSL/TLS`. See <<Connection settings>>.
+
 === Special folders
 
 The names of the IMAP folders SOGo uses for specific purposes. They must match the folder names on your IMAP server.

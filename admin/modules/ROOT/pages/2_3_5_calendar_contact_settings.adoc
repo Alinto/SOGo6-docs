@@ -8,7 +8,7 @@ Here you set up what users can do with their calendars and address books, apart 
 (NOT IMPLEMENTED)
 
 CalDAV and CardDAV are the standard protocols used by calendar and contact clients (Thunderbird, the macOS and iOS apps, DAVx⁵ on Android...)
-to sync with a server. SOGo 6 does not serve them yet: these settings have no effect for now.
+to sync with a server. SOGo 6 serves them with its DAV server, under `/dav/`.
 
 [NOTE]
 ====
@@ -16,6 +16,7 @@ This is not the same as adding a remote CalDAV calendar in SOGo (a calendar host
 ====
 
 * *SOGO_D_CALDAV_ENABLED*: boolean, defaults to True. Allow users to access their calendars with a CalDAV client.
+* *SOGO_D_DAV_URL_PUBLIC*: a string, defaults to empty. The scheme, host and port of the DAV server as the clients reach it (`https://dav.example.org`, `https://dav.example.org:8443`), without path. Only `https`: the clients send their password, which the DAV server refuses without TLS. Given in the configuration of their clients (see xref:3_0_client_configuration.adoc[]); the DAV accounts are given only when it is set.
 
 The two following settings are only used if `SOGO_D_CALDAV_ENABLED` is True:
 

@@ -105,6 +105,13 @@ A signature can contain images, which are stored inside it, hence the limit.
 * *SOGO_D_ALLOW_EXT_MAIL_ACCOUNT*: boolean, defaults to False. Allow users to add mail accounts from other mail servers (another IMAP/SMTP provider) and read them in SOGo.
 If False, users only see their main mail account and SOGo refuses any action on external accounts.
 
+== Client configuration
+
+* *SOGO_D_CLIENT_CONFIG_ENABLED*: boolean, defaults to True. Configure the clients of the users: the profiles of iOS and macOS, the link of DAVx5,
+the parameters to type in any other client, and the mail servers the clients discover from an address (autoconfig, Autodiscover).
+If False, SOGo gives no configuration and the discovery answers nothing for the domain; a download link already given stays valid until it expires (5 minutes).
+See xref:3_0_client_configuration.adoc[].
+
 == Webmail
 
 * *SOGO_D_ALLOW_EXT_AVATAR* (NOT IMPLEMENTED): boolean, defaults to True. Allow the webmail to load contact pictures from external services.

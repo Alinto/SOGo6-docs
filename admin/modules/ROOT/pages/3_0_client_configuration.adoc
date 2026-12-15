@@ -1,0 +1,98 @@
+= Client configuration
+
+SOGo 6 configures the clients of the users at once (mail, calendars, contacts):
+
+* *iOS, iPadOS, macOS*: a configuration profile, downloaded from the webmail by a link used once within 5 minutes. On
+  macOS, Contacts syncs a single address book per account: the profile holds one CardDAV account per address book.
+* *Android*: a link (or a QR code) that opens DAVx5 with the URL and the login filled in.
+* *Any other client*: the parameters to type, shown by the webmail.
+* *Thunderbird, K-9, Evolution, KMail*: they find the mail servers from the address of the user (Mozilla autoconfig),
+  and Thunderbird finds the calendars and address books through the well-known URIs of the domain of the address.
+* *Outlook, eM Client*: they find the mail servers from the address (Autodiscover).
+
+No configuration holds a password: the user types it once in the client. A domain whose users sign in through an
+identity provider (`SOGO_D_AUTH_TYPE` other than `plain`) gets nothing: its users have no password to type.
+
+== Settings
+
+The configuration is on by default: `SOGO_D_CLIENT_CONFIG_ENABLED` turns it off for a domain (see
+xref:2_3_3_user_module_settings.adoc[]).
+
+The servers as the clients reach them, which often differ from the ones SOGo reaches inside its network:
+
+* the mail servers, `SOGO_D_IMAP_SERVER_PUBLIC`, `SOGO_D_SMTP_SERVER_PUBLIC` and their port and encryption (see
+  xref:2_3_4_mail_settings.adoc[]): the mail account is given only when both hosts are set;
+* the DAV server, `SOGO_D_DAV_URL_PUBLIC` (see xref:2_3_5_calendar_contact_settings.adoc[]): the calendars and address
+  books are given only when it is set and the domain serves CalDAV (`SOGO_D_CALDAV_ENABLED`), the address books when it
+  serves CardDAV as well.
+
+[WARNING]
+====
+Contacts of macOS reaches the DAV server on the ports 443, 8443 and 8843 only, whatever port its account says: put the
+DAV server on one of them.
+====
+
+The download links are absolute: behind a reverse proxy, set `SOGO_P_PUBLIC_BASE_URL` to the public URL of SOGo.
+
+== Reverse proxy
+
+The clients ask fixed addresses of the domain of the user. The REST server of SOGo answers them as they are, even
+without the DAV server: route them to it without rewriting them (nginx example, `sogo` being the REST server):
+
+----
+# Mozilla autoconfig: https://autoconfig.example.org/mail/config-v1.1.xml?emailaddress=...
+server {
+    server_name autoconfig.example.org;
+    location = /mail/config-v1.1.xml {
+        proxy_pass http://sogo;
+    }
+}
+
+# Autodiscover: https://autodiscover.example.org/autodiscover/autodiscover.xml
+server {
+    server_name autodiscover.example.org;
+    location ~* ^/autodiscover/autodiscover\.xml$ {
+        # SOGo serves /autodiscover/autodiscover.xml and /Autodiscover/Autodiscover.xml: bring any other case back
+        rewrite ^ /autodiscover/autodiscover.xml break;
+        proxy_pass http://sogo;
+    }
+}
+
+# On the host of the domain itself (https://example.org)
+location = /.well-known/autoconfig/mail/config-v1.1.xml {
+    proxy_pass http://sogo;
+}
+location ~ ^/\.well-known/(caldav|carddav)$ {
+    return 301 https://dav.example.org/dav/;
+}
+----
+
+The discovery answers only the domains the login rules accept (`SOGO_S_KNOWN_DOMAIN` when
+`SOGO_S_REJECT_UNKNOWN_DOMAIN` is on, see xref:2_2_system_settings.adoc[]), with the settings of the domain of the
+address, and without looking the address up: it tells nothing of the accounts. When unknown domains are not rejected,
+any domain gets the settings of the default domain: only route the names of the domains you serve.
+
+== DNS
+
+Many clients also look for SRV records (RFC 6186 for mail, RFC 6764 for CalDAV and CardDAV):
+
+----
+_imaps._tcp.example.org.      SRV 0 1 993 imap.example.org.
+_submissions._tcp.example.org. SRV 0 1 465 smtp.example.org.
+_caldavs._tcp.example.org.    SRV 0 1 443 dav.example.org.
+_caldavs._tcp.example.org.    TXT "path=/dav/"
+_carddavs._tcp.example.org.   SRV 0 1 443 dav.example.org.
+_carddavs._tcp.example.org.   TXT "path=/dav/"
+----
+
+== Migration from SOGo 5
+
+SOGo 5 gave one profile per calendar and per address book. The profile of SOGo 6 does not replace them: remove them
+before installing the new one, else the accounts appear twice. The accounts of the profiles of SOGo 5 keep working
+meanwhile, SOGo 6 serving the DAV paths of SOGo 5.
+
+== Known limits
+
+* The discovery gives the address as the login of the mail servers. A domain whose IMAP login is not the address
+  (`US_MAIL_SERVER_LOGIN`) is configured by the profiles, which hold the real login, not by the discovery.
+* The profiles are not signed: iOS and macOS show them as unsigned.
