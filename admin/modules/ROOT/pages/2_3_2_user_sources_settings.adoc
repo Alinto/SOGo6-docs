@@ -74,18 +74,34 @@ Some settings ask for the name of:
 * a field in the case of LDAP
 * a column in the case of SQL
 
-This field or column must store the information needed by the setting. E.g. _US_FIELD_UID_ needs to know where the uid (what your users log in with) is stored. It can be
+This field or column must store the information needed by the setting. E.g. _US_FIELD_UID_ needs to know where the uid (the unique identifier of your users) is stored. It can be
 the field 'uid' or 'mail' in the case of LDAP, or the column 'c_uid' or 'login' for SQL.
 
 Such cases will be referred to as *field/column*.
 ====
 
-* *US_FIELD_UID*: Defaults to 'uid'. The field/column where the unique identifier of your user is found. This is what your users will use to log in.
-It must be unique.
+* *US_FIELD_UID*: Defaults to 'uid'. The field/column where the unique identifier of your user is found.
+SOGo stores all the data of a user (profile, calendars, address books, shares...) under this value.
+
+[IMPORTANT]
+====
+The value must be unique *across all the user sources of SOGo*, not only inside one user source.
+If two entries have the same value (e.g. `uid=john` in two domains or two user sources), they are the same user for SOGo:
+they would share their data. In that case, use a field that is unique, such as the mail.
+
+With LDAP, it is not necessarily what your users type to log in: `US_LDAP_BIND_FIELD` can let them log in
+with other fields (e.g. `uid` or `mail`), and LDAP ignores the case of the login. Whatever they type,
+SOGo finds their entry and uses its US_FIELD_UID value, so they always get the same data.
+
+With SQL, it *is* the login: the login typed by the user is compared with this column only.
+If your users must log in with another value (e.g. their mail), expose it as the uid column of your SQL view.
+====
 
 [CAUTION]
 ====
 If you're using the same SQL User Source as SOGo 5, set this setting to 'c_uid'.
+If your SOGo 5 source had `LoginFieldNames` without `c_uid`, users logged in with that column instead:
+set this setting to that column. Their SOGo 5 data is stored under `c_uid`, so it must be renamed when migrated.
 ====
 
 * *US_FIELD_CN*: Defaults to 'cn'. The field/column where to find the Common Name of your user.
@@ -117,8 +133,10 @@ mailAlias: myotheralias@sogo.nu
 Obviously, you can also have several fields/columns and add them all to the list.
 ====
 
-* *US_MAIL_SERVER_LOGIN*: By default, SOGo uses the user uid for mail server (Dovecot, Cyrus) authentication. If this is not the case, set this setting
+* *US_MAIL_SERVER_LOGIN*: By default, SOGo uses the user mail address (first field of US_MAIL) for mail server (Dovecot, Cyrus) authentication. If this is not the case, set this setting
 to the field/column where the correct login can be found.
+It is also the name SOGo writes in the mail server ACLs when a user shares a mail folder with this user, and how SOGo finds
+the user of an ACL entry: it must be unique.
 * *US_MAIL_FILTERING_LOGIN*: Same for the filtering server (Sieve).
 * *US_MAIL_OUTGOING_LOGIN*: Same for the outgoing server (Postfix), if you have enabled authentication for it.
 * *US_FILTER*: Additional filter to use when querying the User Source. It uses a simplified syntax that will be converted into an LDAP filter or an SQL WHERE condition.
@@ -163,6 +181,32 @@ And also use groups to control the order of evaluation:
 
 ====
 
+* *US_MODULE_ACCESS*: Limits who can use a module, with a dictionary: module (`Mail`, `Calendar`, `Contact`) -> constraints (field/column -> value).
+A user can use a listed module only if *every* constraint of this module matches. Modules not listed are allowed to everybody.
+It comes on top of the domain setting `SOGO_D_MODULE_ACCESS`: a module disabled for the domain stays disabled.
+
+[NOTE]
+====
+E.g. only the users whose `ou` is `employees` have the calendar, and only those with an address in `acme.org` and `mailEnabled` set to `TRUE` have the mail:
+
+[source,json]
+----
+"US_MODULE_ACCESS": {
+  "Calendar": {"ou": "employees"},
+  "Mail": {"mail": "*@acme.org", "mailEnabled": "TRUE"}
+}
+----
+
+Matching rules (as SOGo 5 `ModulesConstraints`):
+
+* the case is ignored, and the whole value must match;
+* `*` matches any characters, `?` one character;
+* for a field with several values (LDAP), one matching value is enough;
+* a user with no value for the field does not match.
+
+A refused module is hidden in the interface and its API returns HTTP 403.
+====
+
 * *US_IMAP_HOST_FIELDNAME*: *WARNING: this setting overrides the configuration done in the xref:2_3_4_mail_settings.adoc#_imap[Mail Settings]!* +
 The field/column where the user's IMAP hostname can be found.
 
@@ -191,6 +235,29 @@ all IMAP requests and redirects them to the correct IMAP server. That way, you o
 If you're starting a new project, do not use this setting. Only use it if you're migrating from SOGo 5 and were already using it.
 ====
 
+* *US_SIEVE_HOST_FIELDNAME*: *WARNING: this setting overrides the configuration done in the xref:2_3_4_mail_settings.adoc#_sieve[Mail Settings]!* +
+The field/column where the user's Sieve server can be found (SOGo 5 `SieveHostFieldName`).
+
+[WARNING]
+====
+First, you must set the Sieve settings in the Mail Settings.
+
+The expected value is a hostname or a `sieve://` URI (`sieve://host`, `sieve://host:4190`, `sieve://host:4190/?tls=YES` for STARTTLS) that will be parsed to overwrite:
+
+* *SOGO_D_SIEVE_SERVER*
+* *SOGO_D_SIEVE_PORT*
+* *SOGO_D_SIEVE_ENCRYPTION*
+
+If the URI is missing a value (port or encryption) or contains only the host, the port used will fall back to *SOGO_D_SIEVE_PORT* and the encryption to *SOGO_D_SIEVE_ENCRYPTION*.
+
+If there is no value for a user, it will fall back to the Sieve configuration from the Mail Settings.
+====
+
+[IMPORTANT]
+====
+Same as *US_IMAP_HOST_FIELDNAME*: this setting exists for legacy reasons. If you're starting a new project, do not use it: put a ManageSieve proxy in front of your servers instead.
+====
+
 == Settings for LDAP only
 
 [IMPORTANT]
@@ -201,17 +268,17 @@ carried over.
 
 === Basic
 
-* *US_LDAP_HOSTNAME*: A string, the hostname or IP of your LDAP server.
+* *US_LDAP_HOSTNAME*: A string, the hostname or IP of your LDAP server. For replicas, give several separated by spaces or commas (e.g. "ldap1.example.org ldap2.example.org"): SOGo tries them in this order and uses the first one that answers. US_LDAP_PORT, US_LDAP_ENCRYPTION and the certificate settings apply to all of them. Do not put a URL (`ldap://...`) here.
 * *US_LDAP_PORT*: An integer, the port of your LDAP server. Defaults to 389.
 * *US_LDAP_ENCRYPTION*: Can be one of "None", "SSL/TLS" or "StartTLS". Mind the case:
 ** "None": Will only use plain (unencrypted) communication
 ** "SSL/TLS": Will only use encrypted communication
 ** "StartTLS": Will start in plain mode, then negotiate an encrypted communication with the StartTLS command
-* *US_LDAP_CHECK_CERT*: In case of SSL or startTLS, if sogo must check the certificate or not.
-** "trusted": the certificate must be trusted (by a CA or add your cert path to US_LDAP_CA_PATH)
-** "legacy": (NOT RECOMMANDED) Let the python-ldap client default value about cert
-** "none": No verification at all.
-* *US_LDAP_CA_PATH*: Path to your cert
+* *US_LDAP_CHECK_CERT*: With "SSL/TLS" or "StartTLS", how SOGo checks the LDAP server certificate. Defaults to "trusted".
+** "trusted": the certificate must be valid, signed by a trusted CA, and match US_LDAP_HOSTNAME. The trusted CAs are the system ones, or only the file of US_LDAP_CA_PATH when it is set.
+** "legacy": (NOT RECOMMENDED) SOGo sets nothing: the defaults of the LDAP client library apply (`TLS_REQCERT` in `ldap.conf`).
+** "none": no check at all. The communication is encrypted but anyone between SOGo and the server can read it.
+* *US_LDAP_CA_PATH*: Absolute path of a PEM file with the CA certificate(s) to trust instead of the system ones (e.g. the CA of a self-signed certificate). Only used with "trusted". The file must exist and be readable when the settings are saved.
 
 === Admin Bind
 
@@ -380,7 +447,13 @@ enable the password update feature.
 * *US_DB_PASS*: String, the password.
 * *US_DB_HOST*: String, the hostname of the server.
 * *US_DB_PORT*: Integer, the port of your database. Defaults to 5432.
-* *US_DB_ENCRYPTION* (NOT IMPLEMENTED YET): Boolean, defaults to false. Set to true if your database uses SSL.
+* *US_DB_ENCRYPTION*: Boolean, defaults to false.
+** false: TLS is used only if the server offers it, and the certificate is never checked.
+** true: TLS is required. The certificate is checked according to US_DB_CHECK_CERT.
+* *US_DB_CHECK_CERT*: When US_DB_ENCRYPTION is true, how SOGo checks the database certificate. Defaults to "trusted".
+** "trusted": the certificate must be valid, signed by a trusted CA, and match US_DB_HOST.
+** "none" or "legacy": no check. The communication is encrypted but anyone between SOGo and the database can read it.
+* *US_DB_CA_PATH*: Absolute path of a PEM file with the CA certificate(s) to trust, e.g. the CA of a self-signed certificate. Only used with "trusted". With PostgreSQL it replaces the system CAs; with MySQL/MariaDB it is added to them. The file must exist and be readable when the settings are saved.
 * *US_DB_ENCODING*: String, defaults to 'utf8'. The encoding of your database.
 
 === Columns
@@ -458,21 +531,48 @@ Being an Address Book means users will:
 it and use the proper algorithm. This means you can have different algorithms in your User Source if the scheme is prepended. If this is not the case, set this value to the proper algorithm.
 The supported algorithms and values are listed below. With LDAP, this parameter is only used when updating a password if your server does not support the https://www.rfc-editor.org/rfc/rfc3062.html[Password Modify Extended Operation].
 
+The value is case-insensitive (`SHA256.HEX` and `sha256.hex` are the same).
+
+**Recommended** for a new User Source (slow, salted, made for passwords):
+
+* `argon2id` (best choice), `argon2i`
+* `blf-crypt` (bcrypt, `$2a$`/`$2b$`/`$2y$` hashes). bcrypt only uses the first 72 bytes of a password.
+* `sha512-crypt`, `sha256-crypt` (`$6$`/`$5$` hashes)
+* `pbkdf2` (the `$1$<salt>$<rounds>$<hash>` format written by SOGo and Dovecot)
+
+Checking a password with these takes around 0.1 to 0.5 second, by design: it is what makes them resistant to brute force.
+
+[WARNING]
+====
+The other algorithms are **not safe**. They are only supported so that SOGo 6 can read an existing database (for example one used with SOGo 5).
+Do not choose them for a new User Source, and plan to move your users to a recommended algorithm.
+SOGo logs a warning when a User Source using one of them is saved.
+
+[cols="1,2"]
+|===
+|Algorithm |Why it is not safe
+
+|`plain`, `none` |passwords stored in clear text
+|`sym-aes-128-cbc` |reversible encryption: anyone with the key reads every password (needs US_SIM_KEY_TYPE and US_SIM_KEY_VALUE)
+|`crypt` |depends on each stored hash: SOGo reads the format from the hash (`$2y$` bcrypt, `$6$`, `$5$`, `$1$`, or DES without prefix, where only the first 8 characters count). Set the real algorithm (`blf-crypt`, `sha512-crypt`) when all hashes use one. `$y$` (yescrypt) is not supported
+|`md5`, `ldap-md5`, `sha`, `sha256`, `sha512`, `cram-md5` |unsalted fast hashes, cracked in seconds
+|`smd5`, `ssha`, `ssha256`, `ssha512` |salted but fast hashes, weak against brute force
+|`md5-crypt` |too fast for today's hardware
+|`scram-sha-1`, `scram-sha-256` |SCRAM secrets (Dovecot): PBKDF2 with few iterations by default (4096). Keep them only if your IMAP server needs SCRAM authentication
+|===
+====
+
+`md5`, `ldap-md5`, `sha`, `sha256`, `sha512` and the salted `smd5`, `ssha`, `ssha256`, `ssha512` store a base64 digest; add `.hex` for a hex digest (e.g. `sha256.hex`, `ssha.hex`).
+In the scheme prepended to a stored password (`{...}`), SOGo also understands `.b64` / `.base64` and the names written by SOGo 5 or Dovecot:
+`+{CLEARTEXT}+`, `+{PLAIN-MD5}+` (hex MD5), `+{ARGON2}+`, `+{SHA1}+`, `+{DES-CRYPT}+`, and `+{MD5}+` when it holds an MD5-CRYPT hash (`$1$...`, Dovecot).
+
 [NOTE]
 ====
-Currently supported algorithms. Note that some of them are here for legacy reasons and are not recommended:
-
-* 'none', 'plain',
-* 'crypt',
-* 'md5','md5-crypt',
-* 'smd5', 'cram-md5', 'ldap-md5',
-* 'sha', 'sha.hex'
-* 'sha256', 'sha256-crypt', 'ssha256', 'sha256.hex',
-* 'sha512', 'sha512-crypt', 'ssha512', 'sha512.hex',
-* 'blf-crypt',
-* 'PBKDF2',
-* 'argon2i', 'argon2id'
+Sharing the SQL table with Dovecot: every scheme `doveadm pw` writes is supported, except Dovecot's `+{CRAM-MD5}+` / `+{HMAC-MD5}+` (a Dovecot-specific format, disabled by default since Dovecot 2.4) and `$y$` yescrypt in `+{CRYPT}+`. A user with such a hash cannot log in to SOGo: an error is logged.
 ====
+
+* *US_SIM_KEY_TYPE*: Only with `sym-aes-128-cbc`. Where the AES key is: `path` (a file, like the SOGo 5 `keyPath`), `env` (an environment variable) or `plain` (in this setting).
+* *US_SIM_KEY_VALUE*: Only with `sym-aes-128-cbc`. The file path, the variable name or the key itself, according to US_SIM_KEY_TYPE.
 
 **ADDRESS BOOK**
 

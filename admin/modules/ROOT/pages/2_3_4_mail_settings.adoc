@@ -26,11 +26,21 @@ Several settings below set how SOGo connects to a server. They work the same for
 ** `None`: plain (unencrypted) communication
 ** `SSL/TLS`: encrypted communication from the start (implicit TLS), usually on ports 993 (IMAP) and 465 (SMTP)
 ** `StartTLS`: starts in plain mode, then negotiates an encrypted communication with the STARTTLS command, usually on ports 143 (IMAP), 4190 (Sieve) and 587 (SMTP)
-* *Authentication mechanism*: how the credentials are sent. The values allowed differ by server, see each server below.
+* *Authentication mechanism*: how the credentials are sent. The values allowed differ by server, see each server below. The case does not matter (`PLAIN`, `Plain` and `plain` are the same).
+* *Certificate check*: with `SSL/TLS` or `StartTLS`, how SOGo checks the server certificate. A string, defaults to `trusted`. One of:
+** `trusted`: the certificate must be valid, signed by a trusted CA, and match the server name set in the settings. The trusted CAs are the system ones, or only the CA file of the *CA path* setting when it is set.
+** `none`: no check at all. The communication is encrypted but anyone between SOGo and the server can read it. Only for tests or a self-signed certificate on a network you trust; prefer `trusted` with a *CA path*.
+** `legacy`: same as `none` for these three servers. Kept for consistency with the other settings.
+* *CA path*: a string, the absolute path of a PEM file with the CA certificate(s) to trust instead of the system ones, for example the CA of your self-signed certificates. Empty by default. Only used with `trusted`. The file must exist and be readable when the settings are saved.
 
 [CAUTION]
 ====
 With `None`, passwords are sent unencrypted. Only use it when SOGo and the server talk over a private network you trust.
+====
+
+[NOTE]
+====
+The mail accounts that users add themselves (external accounts) always use `trusted` with the system CAs: their servers must have a valid certificate.
 ====
 
 == Mail server
@@ -46,6 +56,22 @@ With `None`, passwords are sent unencrypted. Only use it when SOGo and the serve
 ** `login`: the IMAP `LOGIN` command, supported by every IMAP server
 ** `plain`: SASL `AUTHENTICATE PLAIN`
 ** `xoauth2`: SASL `AUTHENTICATE XOAUTH2`, for OAuth2 tokens
+* *SOGO_D_IMAP_CHECK_CERT*: defaults to `trusted`. See <<Connection settings>>.
+* *SOGO_D_IMAP_CA_PATH*: empty by default. See <<Connection settings>>.
+* *SOGO_D_IMAP_TIMEOUT*: integer between 1 and 300, defaults to `10`. Seconds SOGo waits for the IMAP server, when
+connecting and for each answer. Past it, the request fails with an error instead of waiting. Keep it below the
+request timeout of the application server (gunicorn `timeout`, 30 seconds by default). It is the SOGo 5 parameter
+`NGImap4ConnectionTimeout`. Also used for the external accounts of the users.
+* *SOGO_D_IMAP_GROUP_PREFIX*: a string, defaults to `$`. The prefix your IMAP server expects before a group name in
+mailbox ACLs (RFC 4314), to tell a group from a user when a mail folder is shared with a group. It depends on the IMAP server:
+** Dovecot: `$` (e.g. `$sales`)
+** Cyrus: `group:` (e.g. `group:sales`)
++
+It is the SOGo 5 parameter `NGImap4ConnectionGroupIdPrefix`. Your IMAP server must also be able to resolve groups
+(e.g. a group lookup for the Dovecot ACL plugin).
++
+NOTE: sharing mail folders with groups is not available yet in SOGo 6. Group shares already set on the IMAP server
+(e.g. by SOGo 5) still apply, since the IMAP server enforces them, but SOGo 6 cannot show or change them yet.
 
 [WARNING]
 ====
@@ -125,13 +151,32 @@ The following settings are only used if `SOGO_D_MAIL_FILTERING_TYPE` is `sieve`.
 ** `None`: the mechanism offered by the server is used
 ** `plain`: SASL `PLAIN`
 ** `xoauth2`: SASL `XOAUTH2`, for OAuth2 tokens
+* *SOGO_D_SIEVE_CHECK_CERT*: defaults to `trusted`. See <<Connection settings>>.
+* *SOGO_D_SIEVE_CA_PATH*: empty by default. See <<Connection settings>>.
+
+[WARNING]
+====
+The server, port and encryption can be overridden per user with the User Source setting `US_SIEVE_HOST_FIELDNAME`. Only use it if you are migrating from SOGo 5 and already relied on it.
+====
+
 * *SOGO_D_SIEVE_FOLDER_ENCODING* (NOT IMPLEMENTED): a string, `utf-7` or `utf-8`, defaults to `utf-7`. The encoding of the folder names written in Sieve scripts
 (e.g. in a "move to folder" filter). It must match what your mail server expects.
 
-Scripts set by the admin (NOT IMPLEMENTED):
+Scripts set by the admin:
 
-* *SOGO_D_SIEVE_HEADER* (NOT IMPLEMENTED): a string, a Sieve script added at the top of every user's script.
-* *SOGO_D_SIEVE_FOOTER* (NOT IMPLEMENTED): a string, a Sieve script added at the bottom of every user's script.
+* *SOGO_D_SIEVE_HEADER*: a string, a Sieve script put **before** the rules of every user (e.g. server-wide spam rules).
+* *SOGO_D_SIEVE_FOOTER*: a string, a Sieve script put **after** the rules of every user.
+
+[NOTE]
+====
+These two scripts are written as is (raw Sieve), so they can use any extension your Sieve server supports (`spamtest`, `include :global`, `variables`...).
+
+* Their `require` commands are merged with the ones of the user rules into a single `require` at the top of each user's script.
+* When saved, SOGo only checks their structure (closed strings, comments and `text:` blocks, balanced `{ }`, `[ ]`, `( )`). The Sieve server checks the commands when a user's script is uploaded: an error then names these settings. If they need an extension the server does not enable, the upload fails with that extension's name (the scripts are never left out).
+* A `stop` in the header ends the processing: the user's rules are skipped for that mail.
+* A user's script is (re)written when they save their filters, vacation, forward or notification settings. After changing these two settings, existing users get the new version the next time their script is written.
+====
+
 * *SOGO_D_SIEVE_FIRST_FILTER* (NOT IMPLEMENTED): a string, a Sieve script set for new users.
 
 === Vacation
@@ -145,35 +190,78 @@ meaning every mail gets an auto-reply.
 With a 0-day delay, two auto-replying mailboxes can answer each other endlessly. Keep this setting False unless you have a reason.
 ====
 
+* *SOGO_D_VACATION_TEMPLATE_SUBJECT*: a string, empty by default. Subject proposed to users for their auto-reply.
+* *SOGO_D_VACATION_TEMPLATE_TEXT*: a string, empty by default. Text proposed to users for their auto-reply
+(e.g. a greeting, the company signature, a phone number for urgent matters).
+
+The templates pre-fill the vacation form while the user's own subject or text is empty. The user can change
+them freely; they are never added to the message the user saved. `+%{username}+` is replaced by the user's full
+name (their login when it has none).
+
+[NOTE]
+====
+Changing a template only changes what users who have no subject or text of their own will see.
+Messages already saved by users are not updated.
+====
+
 === Forward
 
 * *SOGO_D_FORWARD_ENABLED*: boolean, defaults to True. Allow users to forward their incoming mails to other addresses.
 
-[WARNING]
-====
-SOGo does not restrict forward addresses yet: a user can forward to any address, including external ones. If this is a concern (data leaks),
-restrict it on your outgoing mail server, or disable the feature.
-====
+The following settings are only used if `SOGO_D_FORWARD_ENABLED` is True. They restrict the addresses a user can forward to:
 
-The following settings are only used if `SOGO_D_FORWARD_ENABLED` is True (NOT IMPLEMENTED):
+* *SOGO_D_FORWARD_SCOPE*: string, defaults to `all`. Which addresses are allowed:
+** `all`: any address, including external ones.
+** `domain`: only the addresses of users the current user can see in the address book of its domain.
+The visibility rules of the user sources apply: hidden users (`US_HIDDEN_USER`), unit (`US_UNIT_FIELD`),
+domain partition (`US_DOMAIN_PARTITION`, `US_DOMAIN_VISIBLE`, `US_DOMAIN_NOT_VISIBLE`), and only the user sources with `US_IS_ADDRESSBOOK` set.
+** `user_sources`: the address of any user of any user source of the domain.
+The visibility rules above are *ignored*: a user can forward to a hidden user, to another unit or to a user source
+that is not an address book, as long as the address belongs to one of the user sources.
+* *SOGO_D_FORWARD_WHITELIST*: a list of strings, defaults to empty. Mail domains (`example.org`) or full addresses (`bob@example.org`)
+always allowed, whatever the scope. Used to open a `domain` or `user_sources` scope to some partners.
+* *SOGO_D_FORWARD_BLACKLIST*: a list of strings, defaults to empty. Mail domains or full addresses always refused,
+even if they are in the whitelist or the scope is `all`.
 
-* *SOGO_D_FORWARD_ALLOW_USER_DOMAIN* (NOT IMPLEMENTED): boolean, defaults to True. Allow forwards to addresses of the user's own domain.
-* *SOGO_D_FORWARD_ALLOW_SOGO_DOMAIN* (NOT IMPLEMENTED): boolean, defaults to True. Allow forwards to addresses of the other domains of this SOGo.
-* *SOGO_D_FORWARD_ALLOW_EXT_DOMAIN* (NOT IMPLEMENTED): boolean, defaults to True. Allow forwards to external addresses.
-* *SOGO_D_FORWARD_WHITELIST* (NOT IMPLEMENTED): a list of strings. Addresses allowed as forward targets.
-* *SOGO_D_FORWARD_BLACKLIST* (NOT IMPLEMENTED): a list of strings. Addresses forbidden as forward targets.
+An address is checked in this order: the blacklist refuses it, else the whitelist allows it, else the scope decides.
+An entry cannot be in both the whitelist and the blacklist: such settings are refused when saved.
+The comparison ignores the case. An address of a user source is matched on all its mail fields (`US_MAIL`).
+
+The check is done when the user saves its forward settings, and also on the _redirect_ actions of its mail filters.
+When an address is refused, the request fails (HTTP 403) and lists the refused addresses.
+Filters set directly in Sieve (outside SOGo) are not checked: if this is a concern, also restrict forwards on your outgoing mail server.
+
+.Examples
+[cols="1,3"]
+|===
+|Need |Settings
+
+|Everyone can forward anywhere
+|`SOGO_D_FORWARD_SCOPE`: `all`
+
+|Anywhere except some domains
+|`SOGO_D_FORWARD_SCOPE`: `all`, `SOGO_D_FORWARD_BLACKLIST`: `["gmail.com", "hotmail.com"]`
+
+|Only inside the users the user can see (domain, unit...)
+|`SOGO_D_FORWARD_SCOPE`: `domain`
+
+|Only inside the user sources of the domain
+|`SOGO_D_FORWARD_SCOPE`: `user_sources`
+
+|Same, plus a partner domain
+|`SOGO_D_FORWARD_SCOPE`: `domain` or `user_sources`, `SOGO_D_FORWARD_WHITELIST`: `["partner.org"]`
+|===
 
 === Notifications
 
 * *SOGO_D_NOTIFY_ENABLED*: boolean, defaults to True. Allow users to be notified at another address when they receive a mail.
 
-The following settings are only used if `SOGO_D_NOTIFY_ENABLED` is True. They work like the forward ones (NOT IMPLEMENTED):
+The following settings are only used if `SOGO_D_NOTIFY_ENABLED` is True. They work like the forward ones,
+for the notification settings and the _notify_ actions of the mail filters:
 
-* *SOGO_D_NOTIFY_ALLOW_USER_DOMAIN* (NOT IMPLEMENTED): boolean, defaults to True.
-* *SOGO_D_NOTIFY_ALLOW_SOGO_DOMAIN* (NOT IMPLEMENTED): boolean, defaults to True.
-* *SOGO_D_NOTIFY_ALLOW_EXT_DOMAIN* (NOT IMPLEMENTED): boolean, defaults to True.
-* *SOGO_D_NOTIFY_WHITELIST* (NOT IMPLEMENTED): a list of strings.
-* *SOGO_D_NOTIFY_BLACKLIST* (NOT IMPLEMENTED): a list of strings.
+* *SOGO_D_NOTIFY_SCOPE*: string, defaults to `all`. One of `all`, `domain`, `user_sources`.
+* *SOGO_D_NOTIFY_WHITELIST*: a list of strings, defaults to empty. Mail domains or addresses always allowed.
+* *SOGO_D_NOTIFY_BLACKLIST*: a list of strings, defaults to empty. Mail domains or addresses always refused.
 
 == Outgoing mail server
 
@@ -191,6 +279,13 @@ The following settings are only used if `SOGO_D_NOTIFY_ENABLED` is True. They wo
 ** `plain`: SASL `PLAIN`, with the user's credentials
 ** `xoauth2`: SASL `XOAUTH2`, for OAuth2 tokens
 ** `oauthbearer`: SASL `OAUTHBEARER`, for OAuth2 tokens
+* *SOGO_D_SMTP_CHECK_CERT*: defaults to `trusted`. See <<Connection settings>>.
+* *SOGO_D_SMTP_CA_PATH*: empty by default. See <<Connection settings>>.
+* *SOGO_D_SMTP_TIMEOUT*: integer between 1 and 300, defaults to `20`. Seconds SOGo waits for the SMTP server, when
+connecting and for each answer, including the answer after the whole message is sent (servers that scan mails
+before accepting them can take a while). Keep it below the request timeout of the application server (gunicorn
+`timeout`, 30 seconds by default). It is the SOGo 5 parameter `NGSmtpConnectionTimeout`. Also used for the external
+accounts of the users.
 
 [WARNING]
 ====

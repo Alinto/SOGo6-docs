@@ -178,7 +178,8 @@ Methods that must be implemented within children:
 
 * **get_user_info**: Get contact info of a user/resource/groups by uid
 
-* **search_user**: search user/resource/groups with search criteria
+* **search_user**: search user/resource/groups with search criteria. A generator: first yields `{"total": n}`, then one user per record.
+With `with_total=False` the total is not computed (`{"total": None}`), for callers that do not use it such as autocompletion.
 * **get_all_users**: get all users from this user source
 
 ==== Client LDAP
