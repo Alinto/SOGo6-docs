@@ -215,14 +215,15 @@ It handles Redis communication
 
 It uses https://redis.io/docs/latest/develop/clients/redis-py/[redis-py]
 
-Each worker (REST API, DAV server, agent) creates one `ClientRedis` at start-up and registers it with `set_cache()`.
-`sogo_cache()` returns that client: it is shared by all the requests and threads of the worker.
+Each worker (REST API, DAV server, agent) shares one connection pool of `redis-py` (`ClientRedis.build_pool`),
+built by `sogo_cache()` at its first use (`app/service.py`), thread safe and reset after a fork. `sogo_cache()` returns
+a light `ClientRedis` on that pool: each command takes a connection of the pool and gives it back, so the connection
+is reused by the next command without a new TCP connection and authentication. The client side cache of `redis-py`
+is off by default: `sogo_cache(client_cache=True)` turns it on, only for data whose stale read is harmless.
 
-The client is never closed by the code using it. `redis-py` keeps its connections in a pool: each command takes a
-connection and gives it back, so the connection is reused by the next command without a new TCP connection and
-authentication. Closing the shared client would cut the connections that other threads are using. The connections
-are closed when the worker stops. Only the client of the start-up checks (`ModuleInitSogo.check_cache`), created
-before the workers, is closed.
+The clients of `sogo_cache()` are not closed by the code using them: their connection goes back to the pool after
+each command, and the connections are closed when the worker stops. Only the client of the start-up checks
+(`ModuleInitSogo.check_cache`), created from its URL before the workers, is closed.
 
 The client side cache of `redis-py` (`CacheConfig`) is not used: it is not thread-safe. To read the invalidation
 messages sent by Redis, it takes the connection that filled the entry, even when another thread is reading on it,

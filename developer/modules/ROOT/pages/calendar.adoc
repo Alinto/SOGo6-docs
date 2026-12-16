@@ -364,7 +364,8 @@ Two independent notions:
 
 A share only offers the calendar. The recipient discovers it and subscribes:
 
-* `GET /shared-calendars` - every calendar the user can see without owning it: the direct shares and the "anyone" shares (`<default>`) of the mail domain of the user, each one with `subscribed`. A share granting no visibility class is not listed.
+* `GET /shared-calendars/users` - the users sharing at least one calendar with the user, directly or with "anyone" (`<default>`) of the mail domain of the user, each one as `mail` and `username` (its complete name, from the user sources), ordered by name then mail. `search` keeps the users whose mail or name holds it (2 characters at least); `page` and `page_size` paginate, the total being in the `X-Pagination` header.
+* `GET /shared-calendars/\{owner\}` (the mail of the owner) - the calendars this user shares with the user, each one with `subscribed` and `username`, ordered by name, not paginated; an owner sharing nothing gives an empty list. A share granting no visibility class is not listed.
 * `PUT /shared-calendars/\{key\}` with `{"subscribe": 1}` or `{"subscribe": 0}` (booleans accepted too), which never touches the rights:
 ** `1` requires VIEW on at least one visibility class (`ModuleCalendar.require_subscribable`), adds the key to SUBS and returns the calendar with `subscribed: true`. An existing subscription keeps its display toggle and its name. A calendar the user cannot see answers `ERROR_CALENDAR_NOT_FOUND`, as an unknown key does; an own calendar answers `ERROR_CALENDAR_CANNOT_SUBSCRIBE_OWN` (S000631).
 ** `0` removes the key from SUBS, without checking the rights: a subscription whose share was revoked can still be removed.
