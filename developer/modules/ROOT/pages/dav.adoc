@@ -478,7 +478,7 @@ Requests sent at the same time all pass the check before the block is set: the o
 
 === Request context
 
-Handlers receive a `DavContext`, the DAV counterpart of Flask `g`: settings, the account of the request (`DavAccount`: the user with its directory info and profile, the alias of the login, the DAV root and the origin of the request) and the cache client of the worker (`sogo_cache()`, one client per worker, without the client side cache of redis-py, which is not thread-safe). The user keeps the password in memory, for the mail servers. Handlers pass the context to `DavResourceResolver`: a handler never builds an interface.
+Handlers receive a `DavContext`, the DAV counterpart of Flask `g`: settings, the account of the request (`DavAccount`: the user with its directory info and profile, the alias of the login, the DAV root and the origin of the request) and a cache client (`sogo_cache()`, whose connection comes from the pool of the worker, without the client side cache of redis-py by default). The user keeps the password in memory, for the mail servers. Handlers pass the context to `DavResourceResolver`: a handler never builds an interface.
 
 [[flask]]
 == Flask behaviours turned off
