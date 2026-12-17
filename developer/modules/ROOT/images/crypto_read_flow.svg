@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="760" viewBox="0 0 900 760">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4a5568"/>
+    </marker>
+    <style>
+      text { font-family: Helvetica, Arial, sans-serif; font-size: 13px; fill: #1a202c; }
+      .t { font-weight: bold; }
+      .s { font-size: 11px; fill: #4a5568; }
+      .box { fill: #f7fafc; stroke: #4a5568; stroke-width: 1.2; }
+      .q { fill: #ebf8ff; stroke: #2b6cb0; stroke-width: 1.2; }
+      .ok { fill: #f0fff4; stroke: #2f855a; stroke-width: 1.2; }
+      .err { fill: #fff5f5; stroke: #c53030; stroke-width: 1.2; }
+      .line { stroke: #4a5568; stroke-width: 1.4; fill: none; marker-end: url(#arrow); }
+      .lbl { font-size: 11px; font-weight: bold; fill: #4a5568; }
+    </style>
+  </defs>
+  <rect width="900" height="760" fill="#ffffff"/>
+
+  <!-- fetch -->
+  <rect class="box" x="240" y="20" width="420" height="50" rx="6"/>
+  <text class="t" x="450" y="41" text-anchor="middle">Fetch the mail from IMAP</text>
+  <text class="s" x="450" y="58" text-anchor="middle">raw bytes (BODY.PEEK[]) + INTERNALDATE (reception date set by the server)</text>
+  <line class="line" x1="450" y1="70" x2="450" y2="93"/>
+
+  <!-- quick check -->
+  <rect class="q" x="240" y="95" width="420" height="50" rx="6"/>
+  <text class="t" x="450" y="116" text-anchor="middle">Anything signed or encrypted?</text>
+  <text class="s" x="450" y="133" text-anchor="middle">cheap scan of the content types (most mails stop here)</text>
+  <line class="line" x1="660" y1="120" x2="698" y2="120"/>
+  <text class="lbl" x="670" y="113">no</text>
+  <rect class="box" x="700" y="98" width="180" height="44" rx="6"/>
+  <text class="t" x="790" y="118" text-anchor="middle">Usual display</text>
+  <text class="s" x="790" y="134" text-anchor="middle">crypto: null</text>
+  <line class="line" x1="450" y1="145" x2="450" y2="168"/>
+
+  <!-- detect -->
+  <rect class="q" x="240" y="170" width="420" height="50" rx="6"/>
+  <text class="t" x="450" y="191" text-anchor="middle">Layer at the root of the message?</text>
+  <text class="s" x="450" y="208" text-anchor="middle">S/MIME or PGP/MIME, at most 3 layers (e.g. signed inside encrypted)</text>
+  <path class="line" d="M350,220 L350,240 L240,240 L240,258"/>
+  <text class="lbl" x="250" y="235">encrypted</text>
+  <path class="line" d="M550,220 L550,240 L660,240 L660,258"/>
+  <text class="lbl" x="600" y="235">signed</text>
+
+  <!-- decrypt -->
+  <rect class="box" x="40" y="260" width="400" height="56" rx="6"/>
+  <text class="t" x="240" y="283" text-anchor="middle">Decrypt with the user's own keys</text>
+  <text class="s" x="240" y="302" text-anchor="middle">old keys too; in memory only, the mail on IMAP stays encrypted</text>
+  <line class="line" x1="240" y1="316" x2="240" y2="343"/>
+  <text class="lbl" x="248" y="334">fails</text>
+  <rect class="err" x="40" y="345" width="400" height="56" rx="6"/>
+  <text class="t" x="240" y="368" text-anchor="middle">Stop: headers only, empty body</text>
+  <text class="s" x="240" y="387" text-anchor="middle">decrypt_error: no_key, too_large, integrity, malformed</text>
+
+  <!-- verify -->
+  <rect class="box" x="460" y="260" width="400" height="56" rx="6"/>
+  <text class="t" x="660" y="283" text-anchor="middle">Verify the signature</text>
+  <text class="s" x="660" y="302" text-anchor="middle">signer valid at INTERNALDATE, issued for From, trusted chain or known key</text>
+  <line class="line" x1="660" y1="316" x2="660" y2="343"/>
+  <rect class="ok" x="460" y="345" width="400" height="56" rx="6"/>
+  <text class="t" x="660" y="368" text-anchor="middle">Status</text>
+  <text class="s" x="660" y="387" text-anchor="middle">valid, invalid, untrusted, expired, sender_mismatch, unknown_key</text>
+
+  <!-- next layer -->
+  <path class="line" d="M240,316 L240,330 L120,330 L120,430 L238,430"/>
+  <text class="lbl" x="128" y="420">decrypted</text>
+  <line class="line" x1="660" y1="401" x2="610" y2="418"/>
+  <rect class="box" x="240" y="420" width="420" height="50" rx="6"/>
+  <text class="t" x="450" y="441" text-anchor="middle">Inner content: another layer?</text>
+  <text class="s" x="450" y="458" text-anchor="middle">yes: back to "Layer at the root" (3 max)</text>
+  <path class="line" d="M240,445 L20,445 L20,195 L238,195"/>
+  <text class="lbl" x="28" y="300">yes</text>
+  <line class="line" x1="450" y1="470" x2="450" y2="498"/>
+  <text class="lbl" x="458" y="490">no</text>
+
+  <!-- nested -->
+  <rect class="q" x="240" y="500" width="420" height="56" rx="6"/>
+  <text class="t" x="450" y="523" text-anchor="middle">Signed or encrypted parts deeper inside?</text>
+  <text class="s" x="450" y="542" text-anchor="middle">never decrypted, never trusted: a valid signature becomes "partial" (EFAIL)</text>
+  <line class="line" x1="450" y1="556" x2="450" y2="583"/>
+
+  <!-- result -->
+  <rect class="box" x="240" y="585" width="420" height="56" rx="6"/>
+  <text class="t" x="450" y="608" text-anchor="middle">Mail detail with its crypto block</text>
+  <text class="s" x="450" y="627" text-anchor="middle">protocol, encrypted, decrypted, decrypt_error, signed, signature</text>
+  <line class="line" x1="450" y1="641" x2="450" y2="668"/>
+
+  <!-- collect -->
+  <rect class="ok" x="190" y="670" width="520" height="56" rx="6"/>
+  <text class="t" x="450" y="693" text-anchor="middle">S/MIME, status valid (trusted chain, issued for From), protocol enabled</text>
+  <text class="s" x="450" y="712" text-anchor="middle">on mail open: save the signer certificate as a "collected" correspondent key (SOGo 5 rule)</text>
+
+</svg>
