@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="380" viewBox="0 0 920 380">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4a5568"/>
+    </marker>
+    <style>
+      text { font-family: Helvetica, Arial, sans-serif; font-size: 13px; fill: #1a202c; }
+      .t { font-weight: bold; }
+      .h { font-size: 15px; font-weight: bold; fill: #2d3748; }
+      .s { font-size: 11px; fill: #4a5568; }
+      .panel { fill: #ffffff; stroke: #a0aec0; stroke-width: 1.2; }
+      .box { fill: #f7fafc; stroke: #4a5568; stroke-width: 1.2; }
+      .ca { fill: #faf5ff; stroke: #6b46c1; stroke-width: 1.2; }
+      .pub { fill: #e6fffa; stroke: #2c7a7b; stroke-width: 1.2; }
+      .line { stroke: #4a5568; stroke-width: 1.4; fill: none; marker-end: url(#arrow); }
+      .good { fill: #2f855a; }
+      .bad { fill: #c53030; }
+    </style>
+  </defs>
+  <rect width="920" height="380" fill="#ffffff"/>
+
+  <!-- S/MIME -->
+  <rect class="panel" x="10" y="10" width="440" height="360" rx="8"/>
+  <text class="h" x="30" y="38">S/MIME: a Certificate Authority vouches</text>
+
+  <rect class="ca" x="40" y="60" width="170" height="48" rx="6"/>
+  <text class="t" x="125" y="80" text-anchor="middle">Root CA</text>
+  <text class="s" x="125" y="97" text-anchor="middle">in Bob's trust store</text>
+  <line class="line" x1="125" y1="108" x2="125" y2="138"/>
+  <text class="s" x="132" y="127">signs</text>
+  <rect class="ca" x="40" y="140" width="170" height="48" rx="6"/>
+  <text class="t" x="125" y="160" text-anchor="middle">Intermediate CA</text>
+  <text class="s" x="125" y="177" text-anchor="middle">checked alice@example.com</text>
+  <line class="line" x1="125" y1="188" x2="125" y2="218"/>
+  <text class="s" x="132" y="207">signs</text>
+  <rect class="pub" x="40" y="220" width="170" height="62" rx="6"/>
+  <text class="t" x="125" y="240" text-anchor="middle">Alice's certificate</text>
+  <text class="s" x="125" y="257" text-anchor="middle">alice@example.com</text>
+  <text class="s" x="125" y="272" text-anchor="middle">public key, validity dates</text>
+
+  <text x="235" y="80">Bob follows the chain:</text>
+  <text x="235" y="98">Alice → intermediate → root.</text>
+  <text x="235" y="116">Root known: trusted,</text>
+  <text x="235" y="134">without asking anyone.</text>
+  <text x="235" y="175">The certificate is inside</text>
+  <text x="235" y="193">every signed mail.</text>
+  <text class="good" x="235" y="240">+ automatic, built into</text>
+  <text class="good" x="235" y="258">  Outlook, Apple Mail...</text>
+  <text class="bad" x="30" y="315">− a careless or hacked CA can issue a false certificate</text>
+  <text class="bad" x="30" y="335">− certificates must be obtained (often paid) and renewed</text>
+  <text class="bad" x="30" y="355">− a company CA is only trusted where it is installed</text>
+
+  <!-- OpenPGP -->
+  <rect class="panel" x="470" y="10" width="440" height="360" rx="8"/>
+  <text class="h" x="490" y="38">OpenPGP: nobody vouches by default</text>
+
+  <rect class="pub" x="500" y="60" width="170" height="62" rx="6"/>
+  <text class="t" x="585" y="80" text-anchor="middle">Alice's key</text>
+  <text class="s" x="585" y="97" text-anchor="middle">made by Alice herself</text>
+  <text class="s" x="585" y="112" text-anchor="middle">any name, any address</text>
+
+  <text x="690" y="80">Anyone can make a key</text>
+  <text x="690" y="98">saying alice@example.com.</text>
+  <text x="690" y="116">The key proves nothing.</text>
+
+  <text class="t" x="490" y="160">How Bob can check it:</text>
+  <text x="500" y="182">• compare the fingerprint with Alice (phone,</text>
+  <text x="500" y="199">  in person): reliable, manual</text>
+  <text x="500" y="220">• web of trust: other people sign the key (rare)</text>
+  <text x="500" y="241">• WKD: Alice's mail domain publishes the key</text>
+  <text x="500" y="262">• keys.openpgp.org: address confirmed by email</text>
+  <text class="bad" x="490" y="295">Not a proof: a key attached to a mail, an</text>
+  <text class="bad" x="490" y="312">Autocrypt header, classic key servers</text>
+  <text class="bad" x="490" y="329">(anyone can upload anything there).</text>
+  <text class="good" x="490" y="355">+ free, no authority, modern algorithms</text>
+</svg>
