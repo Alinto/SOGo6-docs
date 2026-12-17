@@ -1,0 +1,58 @@
+= DAV Server: address books (CardDAV)
+
+How the DAV server serves the address books (RFC 6352), through `InterfaceDavContact` and the contact module (xref:contact.adoc[]). The mechanisms they share with the calendars (requests, handlers, tree, tags, locks, errors, authentication) are described in xref:dav.adoc[].
+
+[[address-books]]
+== Address books
+
+The home lists the address books of the user as the web interface does (`ModuleContact.get_all_addressbooks`): the ones it owns, then the ones shared with it that it subscribed to, named as the calendars (`personal`, the key, `<owner>_<name>`), then the directories of the domain. An address book shared with the user and not subscribed to is found by its path while the user sees it. Its privileges come from the rights of the user on it (`can_view`, `can_create_objects`, `can_edit_objects`, `can_erase_objects`): DAV:write-properties is granted to a user who edits its objects, on a book it owns or subscribed to, where it changes only its own name, as the REST API. `SOGO_D_CARDAV_ENABLED` turns the address books of a domain off: its home is not found, its principal announces neither the home nor the directories; `SOGO_D_CALDAV_ENABLED` still decides whether a user of the domain signs in to the DAV server.
+
+[[objects]]
+== Objects
+
+An address object is a contact, or a distribution list served as a vCard group (`X-ADDRESSBOOKSERVER-KIND:group` in 3.0, named in `N` as well as `FN`, where Contacts of macOS reads the name of a group, `KIND:group` in 4.0, the form of every CardDAV client), written and read by the vCard serializers of the contact module.
+
+* *Versions* - GET answers vCard 3.0, the version every client reads; a report answers the version its `address-data` asks, 3.0 or 4.0 (`supported-address-data`), another one being refused with `CARDDAV:supported-address-data-conversion`.
+* *Groups and parameters* - the group and the parameters of a property are kept (see xref:contact.adoc[]), so the labels of Apple Contacts survive, an edit in the web interface included.
+* *Apple* - Contacts of iOS and of macOS read and write their own forms, through the vCard classes of Apple of the contact module (`CardContactSerializerVcard3Apple`, `AddressBookContentDeserializerVcardApple`): a date without year in 1604 with `X-APPLE-OMIT-YEAR`, stored without year and served as `--MM-DD` to the other clients and the REST API, the messaging service of an `IMPP` in `X-SERVICE-TYPE`, and a company (`KIND` org) as `X-ABShowAs:COMPANY`, vCard 3.0 having no `KIND`.
+* *Tags* - the entity tag is the digest of the contact as stored (`DavTag.resource_tag`), its photos by their reference in the store, which changes with their content: a listing reads no photo, the photos are read only for the vCards served, at the first one of the request for every contact it found in the address book. The change tag is the revision of the address book (`ctag`).
+
+[[writes]]
+== Writes
+
+PUT creates a contact or a list under the name its client gives it, or replaces it, as the REST API does (`InterfaceDavContact.create_contact`, `update_contact`, `delete_contact`). Refused with 403: a type other than vCard (`CARDDAV:supported-address-data`), a body that is not one vCard, holds a NUL character or a UID or name longer than its column (`ERROR_CONTACT_FIELD_TOO_LONG`), or a contact turned into a list or back (`CARDDAV:valid-address-data`), a body over `MAX_CONTACT_VCARD_BYTES` or a photo larger than a file of the server (`CARDDAV:max-resource-size`); with 409, a UID the address book holds, or another UID than the one of the object replaced (`CARDDAV:no-uid-conflict`), as for a calendar object. The members of a group are the contacts of its address book it names by UID: a `mailto:` member or a contact of another book is left out. The properties written are kept (RFC 6352 section 6.3.2.2), but a property the contacts module knows keeps its group, `TYPE` and `PREF` only, and the two parameters of Apple above: its other parameters are lost, as the `X-` parameters of `PHOTO`. An unknown property is kept whole, once when written twice with the same group and parameters.
+
+=== Lists of SOGo 5
+
+SOGo 5 served the lists in the format of SOGo Connector (`text/x-vlist`); they are vCard groups here. A Thunderbird with SOGo Connector, or CalDav Synchronizer set to the SOGo lists, must be set to the vCard groups after the migration: a list written as `text/x-vlist` is refused.
+
+[[search]]
+== Search
+
+`addressbook-query` selects the objects of an address book whose vCard, in the version its `address-data` asks, meets its filter (`DavCardFilter`): any property or parameter, a name with a group matching that group only, with the collations `i;ascii-casemap`, `i;unicode-casemap` (the default) and `i;octet` (`supported-collation-set`), another one refused with `CARDDAV:supported-collation`. Past the limit it asks (`nresults`), the objects left out, the address book is answered 507 (RFC 6352 section 8.6.1), without the `DAV:number-of-matches-within-limits` element. The `prop` elements of `address-data`, which ask some properties only, are not read: the whole vCard is answered. A GET answers vCard 3.0 whatever its `Accept` header (RFC 6352 section 5.1.1), vCard 4.0 being read through `address-data`.
+
+[[directories]]
+== Directories
+
+A user source shown as an address book (`US_IS_ADDRESSBOOK`) is an address book read only, named by the identifier of its source as SOGo 5 named it, read through `ModuleUserSource` as the REST API reads it.
+
+* *Listing* - it is listed whole only when its source allows it (`US_AUTO_SEARCH`, as `listRequiresDot` of SOGo 5), as many as `DIRECTORY_LISTING_LIMIT` entries, a listing or a search cut there without the 507 of the request URI (RFC 6352 section 8.6.2); `addressbook-query` searches the source for the text its filter looks for. An `addressbook-multiget` reads the entries it names by that listing when it names several, the other ones one by one by their UID, as many as `DIRECTORY_LISTING_LIMIT`.
+* *Change tag* - it changes every `DIRECTORY_REVISION_SECONDS`, a directory keeping no revision.
+* *Clients* - the principal names the directories in `CARDDAV:directory-gateway`; Contacts of iOS searches them there, and does not find them in its home, as on SOGo 5. Contacts of macOS reads only the first of them, in the order of the user sources: another one takes an account on its alias (see <<account-alias>>). Thunderbird syncs a directory like any address book and never searches it: it shows it empty unless its source allows the listing.
+* *Names* - its entries are named after their UID followed by `.vcf`, where SOGo 5 named them without extension: a client migrated reads them again once.
+
+[[account-alias]]
+== Account alias: one address book per account (macOS Contacts)
+
+macOS Contacts syncs a single address book per CardDAV account, follows `current-user-principal` whatever the configuration profile says, and tells its accounts apart by login. To sync several address books, the user adds one account per address book, with the login `<login>!<alias>`, `<alias>` being the key of the address book.
+
+* *Authentication* - the alias is split off before any other check: the password, the blocking counters and the onboarding are the ones of the login. An empty alias, or one with a character refused in a login, is refused like a wrong password. `!` can never be part of a login.
+* *Paths* - the principal is `/dav/<login>!<alias>/` and every path derives from it, so that macOS stays on the tree of that account. An account with an alias only reaches the tree of that alias, compared as is.
+
+* *Address books* - the home lists the address book of that name alone, for any client. Without alias, Contacts of macOS (`InterfaceDavContactMacos`) lists `personal` alone, as SOGo 5 did.
+* *Directories* - an alias naming a directory (`<login>!ldap_ex`) lists it in the home, for the Apple clients too, which leave the directories out of their home otherwise (`InterfaceDavContactApple`). Contacts of macOS then syncs it whole, as an address book read only. It is listed only when its source allows it (`US_AUTO_SEARCH`), else the account stays empty.
+* *Privileges* - the home has the privileges of the address book the account stands for, `personal` without alias (`InterfaceDavContact.get_addressbook_home`), with the ones defined on an address book (`supported-privilege-set`). Contacts of macOS reads them on the home when the account is added, and only then: it creates contacts in the account when they allow it, else in its local account; an address book shared read only gives a read only account. An account added before they changed is added again.
+
+The alias is not checked at sign-in: an alias that is not the name of an address book gives an account without address book, which discloses nothing. The calendars are not restricted.
+
+Contacts of macOS (27.2) looks for the server on the ports 443, 8443 and 8843 alone, whatever port the account says, and asks the server path for the properties of a principal (`addressbook-home-set`) without asking `current-user-principal`: the path of the account is the one of the principal, `/dav/<login>/` (`@` written `%40`), the root `/dav/` giving no address book.

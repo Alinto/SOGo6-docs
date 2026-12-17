@@ -19,6 +19,8 @@
 ** xref:4_2_mail_outgoing.adoc[]
 * xref:agent.adoc[]
 * xref:dav.adoc[]
+** xref:dav_caldav.adoc[]
+** xref:dav_carddav.adoc[]
 * xref:clientconfig.adoc[]
 * Considerations
 ** xref:signed_and_encrypted_mails.adoc[]

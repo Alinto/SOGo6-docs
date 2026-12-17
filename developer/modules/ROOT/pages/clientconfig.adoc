@@ -66,7 +66,7 @@ of an Autodiscover request.
 | Serializer | Output | Content
 
 | `ClientConfigSerializerMobileconfig` | plist XML | Profile of iOS: `com.apple.mail.managed`, `com.apple.caldav.account`, one `com.apple.carddav.account`. Not signed. The principal path is encoded only where a path requires it (the `@` of the login is kept): the calendar daemon of macOS encodes it again, `%40` would reach the server as `%2540`.
-| `ClientConfigSerializerMobileconfigMacos` | plist XML | Profile of macOS: one CardDAV account per address book, on the alias of the login (see xref:dav.adoc#account-alias[]).
+| `ClientConfigSerializerMobileconfigMacos` | plist XML | Profile of macOS: one CardDAV account per address book, on the alias of the login (see xref:dav_carddav.adoc#account-alias[]).
 | `ClientConfigSerializerDavx5Url` | link | `davx5://<login>@<host>[:port]<principal>`, `caldav://` without TLS; the login and the path percent-encoded.
 | `ClientConfigSerializerDict` | dict | The parameters to type: IMAP, SMTP, URL of the principal and login of CalDAV and CardDAV.
 | `ClientConfigSerializerAutoconfigXml` | XML | Mozilla `clientConfig` 1.1, login `%EMAILADDRESS%`. No CalDAV nor CardDAV element: Thunderbird ignores them and uses the well-known URIs (RFC 6764).
