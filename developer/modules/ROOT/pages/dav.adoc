@@ -440,6 +440,9 @@ The credentials are checked against the user sources (`InterfaceAuthUser.check_u
 | Domain disabling CalDAV (`SOGO_D_CALDAV_ENABLED` false)
 | 403 (`ERROR_DAV_CALDAV_DISABLED`), before the user source is queried: the DAV server serves the calendars only, the whole server is refused. When the domain of the account found differs from the one of the login, the refusal comes after the password check: 401, counted as a wrong password.
 
+| Module refused to the user (`SOGO_D_MODULE_ACCESS` of its domain, `US_MODULE_ACCESS` of its user source)
+| Signed in, with its access to the modules kept in `DavAccount.access` (a `ModuleAccess`, as `User.access`): as over the REST API, its tree has no calendar without `calendar`, no address book without `contact`. The principal does not announce the home of a refused module, nor the scheduling collections without `calendar`; `DavResourceResolver` answers 404 under that home, and for the busy time of the addresses (`<address>/freebusy.ifb`) without `calendar`.
+
 | Login refused by the domain rules (`SOGO_S_DOMAINLESS_LOGIN`, `SOGO_S_REJECT_UNKNOWN_DOMAIN`)
 | 401, like a wrong password. The domains of `SOGO_S_KNOWN_DOMAIN` are compared regardless of their case.
 
@@ -478,7 +481,7 @@ Requests sent at the same time all pass the check before the block is set: the o
 
 === Request context
 
-Handlers receive a `DavContext`, the DAV counterpart of Flask `g`: settings, the account of the request (`DavAccount`: the user with its directory info and profile, the alias of the login, the DAV root and the origin of the request) and a cache client (`sogo_cache()`, whose connection comes from the pool of the worker, without the client side cache of redis-py by default). The user keeps the password in memory, for the mail servers. Handlers pass the context to `DavResourceResolver`: a handler never builds an interface.
+Handlers receive a `DavContext`, the DAV counterpart of Flask `g`: settings, the account of the request (`DavAccount`: the user with its directory info and profile, the alias of the login, the DAV root and the origin of the request, the access of the user to the modules) and a cache client (`sogo_cache()`, whose connection comes from the pool of the worker, without the client side cache of redis-py by default). The user keeps the password in memory, for the mail servers. Handlers pass the context to `DavResourceResolver`: a handler never builds an interface.
 
 [[flask]]
 == Flask behaviours turned off
