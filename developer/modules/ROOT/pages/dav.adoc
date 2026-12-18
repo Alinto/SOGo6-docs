@@ -181,7 +181,7 @@ The properties of a business model are never built by hand: a serializer of `app
 [[clients]]
 == Client profiles
 
-`DavClient` names the vendor of the client of a request, read once from its User-Agent (`DavClient.from_user_agent`, kept in `DavContext.client`). `DavResourceResolver` serves a vendor that departs from the RFCs with the subclass of its vendor, which overrides hooks of the generic interface; the other clients, DAVx5 and Thunderbird included, get the generic one. DAVx5 is never taken for an Apple client, whose workarounds it would get.
+`DavClient` names the vendor of the client of a request, read once from its User-Agent (`DavClient.from_user_agent`, kept in `DavContext.client`). `DavResourceResolver` serves a vendor that departs from the RFCs with the subclass of its vendor, which overrides hooks of the generic interface; the other clients, DAVx5 included, get the generic one. DAVx5 is never taken for an Apple client, whose workarounds it would get.
 
 [cols="1,2,2"]
 |===
@@ -197,6 +197,10 @@ The properties of a business model are never built by hand: a serializer of `app
 
 | `OUTLOOK` (`CalDavSynchronizer`)
 | `InterfaceDavCalendarOutlook`: gives back what CalDav Synchronizer rewrites (`CalObjectDeserializerIcalOutlook`), keeps the changes of an attendee in its copy, lets the client send its replies.
+| `InterfaceDavContact`
+
+| `THUNDERBIRD` (`Thunderbird`)
+| `InterfaceDavCalendarThunderbird`: applies the changes made while moving an event to another calendar (see xref:dav_caldav.adoc#scheduling[]).
 | `InterfaceDavContact`
 
 | `GENERIC` (any other)
