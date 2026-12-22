@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="430" viewBox="0 0 940 430">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4a5568"/>
+    </marker>
+    <style>
+      text { font-family: Helvetica, Arial, sans-serif; font-size: 13px; fill: #1a202c; }
+      .t { font-weight: bold; }
+      .s { font-size: 11px; fill: #4a5568; }
+      .h { font-size: 14px; font-weight: bold; fill: #2d3748; }
+      .box { fill: #f7fafc; stroke: #4a5568; stroke-width: 1.2; }
+      .ui { fill: #f0fff4; stroke: #2f855a; stroke-width: 1.2; }
+      .core { fill: #ebf8ff; stroke: #2b6cb0; stroke-width: 1.6; }
+      .ext { fill: #fff5f5; stroke: #c53030; stroke-width: 1.2; }
+      .store { fill: #fffaf0; stroke: #b7791f; stroke-width: 1.2; }
+      .line { stroke: #4a5568; stroke-width: 1.4; fill: none; marker-end: url(#arrow); }
+      .dash { stroke: #a0aec0; stroke-width: 1.2; stroke-dasharray: 5 4; fill: none; marker-end: url(#arrow); }
+      .sep { stroke: #cbd5e0; stroke-width: 1; }
+    </style>
+  </defs>
+  <rect width="940" height="430" fill="#ffffff"/>
+  <line class="sep" x1="465" y1="15" x2="465" y2="415"/>
+
+  <!-- Left: local organizer -->
+  <text class="h" x="232" y="35" text-anchor="middle">Local organizer</text>
+
+  <rect class="ui" x="62" y="55" width="340" height="50" rx="6"/>
+  <text class="t" x="232" y="76" text-anchor="middle">Organizer saves the event</text>
+  <text class="s" x="232" y="94" text-anchor="middle">POST /calendars/&lt;key&gt;/events with a room</text>
+  <line class="line" x1="232" y1="105" x2="232" y2="133"/>
+
+  <rect class="core" x="62" y="135" width="340" height="50" rx="6"/>
+  <text class="t" x="232" y="156" text-anchor="middle">Booked in the same request</text>
+  <text class="s" x="232" y="174" text-anchor="middle">checks, then ACCEPTED, or 403 / 409 and nothing saved</text>
+  <line class="line" x1="232" y1="185" x2="232" y2="213"/>
+
+  <rect class="store" x="62" y="215" width="340" height="50" rx="6"/>
+  <text class="t" x="232" y="236" text-anchor="middle">Copies: organizer, attendees, resource</text>
+  <text class="s" x="232" y="254" text-anchor="middle">the resource's copy holds the slot</text>
+  <line class="line" x1="232" y1="265" x2="232" y2="293"/>
+
+  <rect class="box" x="62" y="295" width="340" height="50" rx="6"/>
+  <text class="t" x="232" y="316" text-anchor="middle">iMIP REQUEST to the attendees</text>
+  <text class="s" x="232" y="334" text-anchor="middle">never to the resource</text>
+
+  <text class="s" x="232" y="378" text-anchor="middle">Updates: checked again on every save by the organizer.</text>
+  <text class="s" x="232" y="394" text-anchor="middle">Deletion: copies soft-deleted, slot freed, kept as history.</text>
+
+  <!-- Right: outside organizer -->
+  <text class="h" x="702" y="35" text-anchor="middle">Organizer on another server</text>
+
+  <rect class="ext" x="532" y="55" width="340" height="50" rx="6"/>
+  <text class="t" x="702" y="76" text-anchor="middle">Invitation mail to a local user, with a room</text>
+  <text class="s" x="702" y="94" text-anchor="middle">opened: REQUEST processed, nothing booked</text>
+  <line class="line" x1="702" y1="105" x2="702" y2="133"/>
+
+  <rect class="ui" x="532" y="135" width="340" height="50" rx="6"/>
+  <text class="t" x="702" y="156" text-anchor="middle">The local user accepts (consent)</text>
+  <text class="s" x="702" y="174" text-anchor="middle">POST /events/&lt;key&gt;/attendance ACCEPTED or TENTATIVE</text>
+  <line class="line" x1="702" y1="185" x2="702" y2="213"/>
+
+  <rect class="core" x="532" y="215" width="340" height="50" rx="6"/>
+  <text class="t" x="702" y="236" text-anchor="middle">Same checks, as the user who accepts</text>
+  <text class="s" x="702" y="254" text-anchor="middle">booked, or 403 / 409 and the answer is refused</text>
+  <line class="line" x1="702" y1="265" x2="702" y2="293"/>
+
+  <rect class="store" x="532" y="295" width="340" height="50" rx="6"/>
+  <text class="t" x="702" y="316" text-anchor="middle">The resource gets its copy, ACCEPTED</text>
+  <text class="s" x="702" y="334" text-anchor="middle">only resources without a copy yet</text>
+
+  <text class="s" x="702" y="378" text-anchor="middle">Later REQUEST / CANCEL, when a local attendee opens it:</text>
+  <text class="s" x="702" y="394" text-anchor="middle">the resource's copy follows (stays ACCEPTED, or is freed).</text>
+  <text class="s" x="702" y="410" text-anchor="middle">An outside update cannot be refused: over-booking is only logged.</text>
+</svg>

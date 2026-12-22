@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="470" viewBox="0 0 1000 470">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#4a5568"/>
+    </marker>
+    <style>
+      text { font-family: Helvetica, Arial, sans-serif; font-size: 13px; fill: #1a202c; }
+      .t { font-weight: bold; }
+      .s { font-size: 11px; fill: #4a5568; }
+      .layer { font-size: 12px; font-weight: bold; fill: #718096; }
+      .box { fill: #f7fafc; stroke: #4a5568; stroke-width: 1.2; }
+      .core { fill: #ebf8ff; stroke: #2b6cb0; stroke-width: 1.6; }
+      .prov { fill: #faf5ff; stroke: #6b46c1; stroke-width: 1.2; }
+      .store { fill: #fffaf0; stroke: #b7791f; stroke-width: 1.2; }
+      .line { stroke: #4a5568; stroke-width: 1.4; fill: none; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect width="1000" height="470" fill="#ffffff"/>
+
+  <!-- Layer labels -->
+  <text class="layer" x="10" y="70" transform="rotate(-90 10 70)" text-anchor="middle">API</text>
+  <text class="layer" x="10" y="175" transform="rotate(-90 10 175)" text-anchor="middle">Interface</text>
+  <text class="layer" x="10" y="290" transform="rotate(-90 10 290)" text-anchor="middle">Module</text>
+  <text class="layer" x="10" y="405" transform="rotate(-90 10 405)" text-anchor="middle">Manager</text>
+
+  <!-- API -->
+  <rect class="box" x="40" y="40" width="210" height="60" rx="6"/>
+  <text class="t" x="145" y="62" text-anchor="middle">ApiContact</text>
+  <text class="s" x="145" y="78" text-anchor="middle">GET /shared-addressbooks/</text>
+  <text class="s" x="145" y="93" text-anchor="middle">resources</text>
+
+  <rect class="box" x="275" y="40" width="250" height="60" rx="6"/>
+  <text class="t" x="400" y="62" text-anchor="middle">ApiCalendar</text>
+  <text class="s" x="400" y="78" text-anchor="middle">events (force), attendance (force),</text>
+  <text class="s" x="400" y="93" text-anchor="middle">freebusy</text>
+
+  <rect class="box" x="550" y="40" width="190" height="60" rx="6"/>
+  <text class="t" x="645" y="62" text-anchor="middle">ApiMailMail</text>
+  <text class="s" x="645" y="78" text-anchor="middle">mail opened: inbound iMIP</text>
+  <text class="s" x="645" y="93" text-anchor="middle">(REQUEST, CANCEL)</text>
+
+  <rect class="box" x="765" y="40" width="200" height="60" rx="6"/>
+  <text class="t" x="865" y="62" text-anchor="middle">ApiAdminCalendar</text>
+  <text class="s" x="865" y="78" text-anchor="middle">resources, history, purge,</text>
+  <text class="s" x="865" y="93" text-anchor="middle">ACL of any calendar</text>
+
+  <!-- Interfaces -->
+  <rect class="box" x="40" y="145" width="210" height="60" rx="6"/>
+  <text class="t" x="145" y="167" text-anchor="middle">InterfaceApiContactContact</text>
+  <text class="s" x="145" y="185" text-anchor="middle">search_resources()</text>
+
+  <rect class="core" x="275" y="145" width="465" height="60" rx="6"/>
+  <text class="t" x="507" y="167" text-anchor="middle">calendarResources.find_calendar_resources()</text>
+  <text class="s" x="507" y="184" text-anchor="middle">attendee addresses → CalResource · used by InterfaceApiCalendarCalendar,</text>
+  <text class="s" x="507" y="198" text-anchor="middle">InterfaceApiMailMail and InterfaceApiAdminCalendar</text>
+
+  <rect class="box" x="765" y="145" width="200" height="60" rx="6"/>
+  <text class="t" x="865" y="167" text-anchor="middle">InterfaceApiAdminCalendar</text>
+  <text class="s" x="865" y="185" text-anchor="middle">settings of ?domain=,</text>
+  <text class="s" x="865" y="198" text-anchor="middle">bind DN of the user source</text>
+
+  <!-- Modules -->
+  <rect class="box" x="40" y="255" width="210" height="70" rx="6"/>
+  <text class="t" x="145" y="277" text-anchor="middle">ModuleUserSource</text>
+  <text class="s" x="145" y="294" text-anchor="middle">is_resource_record()</text>
+  <text class="s" x="145" y="308" text-anchor="middle">get_max_bookings()</text>
+  <text class="s" x="145" y="322" text-anchor="middle">find by address / uid, search, list</text>
+
+  <rect class="core" x="275" y="255" width="250" height="70" rx="6"/>
+  <text class="t" x="400" y="277" text-anchor="middle">ModuleCalendar</text>
+  <text class="s" x="400" y="294" text-anchor="middle">_book_resources() · _can_book()</text>
+  <text class="s" x="400" y="308" text-anchor="middle">ensure_resource_calendar()</text>
+  <text class="s" x="400" y="322" text-anchor="middle">consent, iMIP follow-up, admin_*()</text>
+
+  <rect class="prov" x="550" y="255" width="190" height="70" rx="6"/>
+  <text class="t" x="645" y="277" text-anchor="middle">ResourceBookingEngine</text>
+  <text class="s" x="645" y="294" text-anchor="middle">booking window, occurrences,</text>
+  <text class="s" x="645" y="308" text-anchor="middle">simultaneous count</text>
+  <text class="s" x="645" y="322" text-anchor="middle">→ ResourceConflict</text>
+
+  <rect class="prov" x="765" y="255" width="200" height="70" rx="6"/>
+  <text class="t" x="865" y="277" text-anchor="middle">FreeBusyEngine, ImipBuilder</text>
+  <text class="s" x="865" y="294" text-anchor="middle">compute_resource()</text>
+  <text class="s" x="865" y="308" text-anchor="middle">exclude_emails: no mail</text>
+  <text class="s" x="865" y="322" text-anchor="middle">to a resource</text>
+
+  <!-- Managers -->
+  <rect class="store" x="40" y="375" width="210" height="60" rx="6"/>
+  <text class="t" x="145" y="396" text-anchor="middle">User source clients</text>
+  <text class="s" x="145" y="412" text-anchor="middle">ClientLdap, ClientSQLUserSource</text>
+  <text class="s" x="145" y="426" text-anchor="middle">sources with US_HAS_RESOURCE</text>
+
+  <rect class="store" x="275" y="375" width="250" height="60" rx="6"/>
+  <text class="t" x="400" y="398" text-anchor="middle">CalendarSources + ClientSQL</text>
+  <text class="s" x="400" y="416" text-anchor="middle">resource calendar, owned by its uid</text>
+
+  <rect class="store" x="550" y="375" width="190" height="60" rx="6"/>
+  <text class="t" x="645" y="398" text-anchor="middle">ShareCalendar</text>
+  <text class="s" x="645" y="416" text-anchor="middle">&lt;default&gt; share = who books</text>
+
+  <!-- Arrows -->
+  <line class="line" x1="145" y1="100" x2="145" y2="143"/>
+  <line class="line" x1="400" y1="100" x2="400" y2="143"/>
+  <line class="line" x1="645" y1="100" x2="645" y2="143"/>
+  <line class="line" x1="865" y1="100" x2="865" y2="143"/>
+  <line class="line" x1="145" y1="205" x2="145" y2="253"/>
+  <path class="line" d="M300,205 L300,230 L200,230 L200,253"/>
+  <text class="s" x="205" y="245">lookup</text>
+  <line class="line" x1="400" y1="205" x2="400" y2="253"/>
+  <text class="s" x="408" y="237">CalResource list</text>
+  <path class="line" d="M865,205 L865,230 L470,230 L470,253"/>
+  <line class="line" x1="525" y1="290" x2="548" y2="290"/>
+  <path class="line" d="M500,325 L500,345 L865,345 L865,327"/>
+  <line class="line" x1="145" y1="325" x2="145" y2="373"/>
+  <line class="line" x1="400" y1="325" x2="400" y2="373"/>
+  <path class="line" d="M330,325 L330,355 L620,355 L620,373"/>
+</svg>

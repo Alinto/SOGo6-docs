@@ -1,0 +1,483 @@
+= Calendar Resources (rooms, equipment)
+
+This page explains how resources (meeting rooms, cars, projectors...) are booked through calendar invitations,
+the known pitfalls of this model, and how SOGo 6 implements it.
+For the calendar module itself (sources, propagation to attendees, ACL), see xref:calendar.adoc[].
+
+[IMPORTANT]
+====
+The SOGo 6 part describes the feature branch and the decisions taken for it.
+====
+
+== Part 1: how it works
+
+=== A resource is an attendee
+
+A company shares rooms, cars or tools. Two employees must not book the same resource at the same time,
+unless the resource allows it.
+
+Calendar standards have no "booking" object. A resource is an account like a user, with its own calendar:
+
+* the organizer adds the resource to the event as an *attendee*;
+* the resource *answers* the invitation, as a person would: accepted when it is free, declined (or refused) when it is busy;
+* once accepted, the event is in the resource's calendar: this copy is the booking, and holds the slot for the next requests.
+
+So booking a room is the same operation as inviting a colleague, and every calendar client that can invite people
+can book rooms. The difference is that nobody reads the resource's mailbox: the *server* answers for it.
+
+=== How the standards mark a resource
+
+iCalendar (RFC 5545) gives every attendee a calendar user type, `CUTYPE`:
+
+[cols="1,3"]
+|===
+| CUTYPE | Meaning
+
+| `INDIVIDUAL` | A person (default when absent).
+| `GROUP` | A group of people.
+| `RESOURCE` | A thing: projector, car...
+| `ROOM` | A room.
+| `UNKNOWN` | Unknown.
+|===
+
+The answer of an attendee is its `PARTSTAT` (`NEEDS-ACTION`, `ACCEPTED`, `DECLINED`, `TENTATIVE`, `DELEGATED`),
+and `RSVP=TRUE` asks the attendee to answer.
+
+[source]
+----
+ATTENDEE;CUTYPE=ROOM;PARTSTAT=ACCEPTED;CN=Room A:mailto:room-a@example.org
+----
+
+`CUTYPE` is only a hint written by the organizer's client: many clients write `INDIVIDUAL` (or nothing) for a room picked
+in the address book. The server cannot rely on it: it must look the address up in its directory to know that it is a resource.
+
+=== Auto-accept
+
+The server decides in place of the resource, when the event is saved:
+
+. find the resources among the attendees (directory lookup);
+. read the bookings already in each resource's calendar over the slot of the event;
+. if the resource can take one more booking, set its `PARTSTAT` to `ACCEPTED` (and remove `RSVP`), and put a copy of the
+event in its calendar; otherwise refuse.
+
+The answer is immediate: the organizer knows at once whether the room is booked, instead of waiting for a reply mail.
+Because the check and the save happen in the same request, the organizer can also be told *why* it was refused,
+and choose another slot.
+
+=== Simultaneous bookings
+
+A room holds one meeting at a time, but some resources can be shared: a hall with 3 parts, a pool of 5 laptops.
+Each resource has a maximum number of simultaneous bookings N:
+
+[cols="1,3"]
+|===
+| N | Rule
+
+| `0` | No limit: always accepted. The resource is only a label on the event.
+| `N > 0` | Accepted while fewer than N bookings are held at the same time; refused when the limit is reached.
+| `-1` | One booking at a time, but a conflict can be *forced* by the organizer: the resource then holds two bookings.
+|===
+
+image::resources_simultaneous.svg[Counting simultaneous bookings]
+
+"At the same time" matters: with N = 2, two bookings one after the other inside the slot of the new event
+(9:00-10:00 then 10:00-11:00 against a request 9:00-11:00) never overlap each other, so the new event is the second booking
+at any instant and is accepted. Counting every booking that *touches* the slot would refuse it.
+
+=== Recurring events
+
+A weekly meeting books the room every week. The check must run on every occurrence of the series, against every booking of
+the resource, themselves possibly recurring. A series without end cannot be checked forever: servers check a fixed horizon
+(one year is usual) and accept the risk beyond it.
+
+=== Who sees what
+
+A resource's calendar is useful to everyone: it shows when the room is free. But the bookings are other people's meetings:
+their titles, descriptions and attendees are private. The usual answer is to share the resource's calendar as
+*date and time only*: everyone sees the busy slots, nobody sees who booked them or for what.
+
+The same applies to the refusal message: "the room is busy from 9:00 to 10:00" is enough, "the room is busy with the
+board meeting of Alice" is a leak.
+
+=== Known pitfalls
+
+Invitations from outside::
+An organizer on another server invites a local room by mail. Nobody local has agreed to it: if the server accepted
+any invitation received by a resource, anyone on the Internet could fill the rooms. And the outside organizer gets no
+immediate answer: the reply has to go back by mail.
+
+Mails to a resource::
+A resource has an address but nobody reads it. Sending it the invitation, the updates and the cancellations only fills a
+mailbox (or bounces, when the address is not a real mailbox).
+
+Concurrent requests::
+Two organizers book the same room at the same second: each check sees the room free, both are accepted.
+Only a lock or a constraint on the resource's calendar prevents it.
+
+Stuck resources::
+An organizer leaves the company, or deletes their account, with a weekly booking without end: the room stays booked
+forever. Someone must be able to free it without being the organizer.
+
+Changes after the booking::
+A booking is checked when it is made. The organizer may later move the event, add occurrences, or change the recurrence:
+the check must run again on every change, not only on creation.
+
+Forcing::
+When a conflict can be forced, a forced booking is a real double booking: both meetings will show up in the room.
+Forcing is only acceptable for resources whose owner allowed it.
+
+== Part 2: SOGo 6
+
+=== Principles
+
+* *A resource is an entry of a user source.* LDAP or SQL, next to the users, detected by its kind
+(see <<_detecting_a_resource>>). It owns a personal calendar but never logs in.
+* *No cost without resources.* When no user source of the domain has `US_HAS_RESOURCE`, nothing about resources is checked,
+on any request: no directory lookup, no booking check.
+* *The server answers for the resource.* A resource invited by a local organizer is booked (accepted) or refused when the event
+is saved, in the same request. Nothing is saved when a resource refuses.
+* *Booking is seeing.* As in SOGo 5, booking is not a right of its own: a user who can see the resource's calendar,
+at any level, can book it. By default every user of the domain sees it as date and time only.
+* *No mail to a resource.* A resource never gets an invitation, an update or a cancellation.
+* *Consent for invitations from outside.* An invitation from another server never books a resource by itself:
+the local user who accepts it consents, and the resource is booked at that moment, with the same checks.
+* *History is kept.* A cancelled or deleted booking frees the slot, but the row stays in the resource's calendar, readable
+through the admin API only.
+
+=== Architecture
+
+image::resources_architecture.svg[Resources architecture]
+
+The user sources and the calendar are two modules that do not call each other: the interfaces find the resources in the user
+sources (`UserSourceResource`), convert them (`CalResource`) and give them to the calendar module, which books them.
+
+[cols="1,3"]
+|===
+| Code (`app/`) | Role
+
+| `module/auth/ModuleUserSource.py` | Detection (`is_resource_record`), maximum bookings (`get_max_bookings`), lookups by address and by uid, search for the event form, full list for the administration.
+| `module/auth/model/UserSourceResource.py` | A resource as found in a user source: uid, address, name, user source, max bookings, default ACL.
+| `interface/calendar/calendarResources.py` | `find_calendar_resources()`: the resources among attendee addresses, as `CalResource`. Shared by the calendar and mail interfaces.
+| `interface/calendar/InterfaceApiCalendarCalendar.py` | Finds the resources of an event on create, update, delete and attendance answer; creates the resource's profile and calendar on first use; leaves the resources out of the iMIP mails; free/busy of a resource.
+| `module/calendar/model/CalResource.py` | A resource for the calendar module.
+| `module/calendar/ModuleCalendar.py` | `_book_resources()` (check, then accept), `ensure_resource_calendar()`, booking on consent, iMIP follow-up, admin operations.
+| `module/calendar/booking/ResourceBookingEngine.py` | The rules: booking window, occurrences, which bookings hold the slot, simultaneous count. Pure logic, no database.
+| `module/calendar/booking/ResourceBookingException.py`, `ResourceConflict.py` | Refused booking and the bookings in the way (slot only).
+| `module/calendar/freebusy/FreeBusyEngine.py` | `compute_resource()`: busy periods from the maximum bookings.
+| `module/calendar/imip/ImipBuilder.py` | `exclude_emails`: resources stay in the iCalendar attendee list but are never addressed.
+| `module/calendar/source/CalendarSources.py` | `register_attendee_owners()`: the copy of a resource goes to the calendar of its uid, which may differ from its address.
+| `api/v1/contact/ApiContact.py` | `GET /shared-addressbooks/resources`: search for the event form.
+| `api/v1/admin/ApiAdminCalendar.py`, `interface/admin/InterfaceApiAdminCalendar.py` | Admin API: resources, history of any calendar, removal of bookings, purge, ACL of any calendar.
+|===
+
+=== User source settings
+
+Set per user source, in the domain settings (`USER_SOURCE`). Every setting but `US_FIELD_KIND` and `US_HAS_RESOURCE` is
+ignored when `US_HAS_RESOURCE` is `false`.
+
+[cols="2,1,3"]
+|===
+| Setting | Default | Meaning
+
+| `US_HAS_RESOURCE` | `false` | This user source holds resources. `false`: nothing about resources is checked. (Was required, without default.)
+| `US_FIELD_KIND` | `""` | Field (LDAP attribute or SQL column) holding the kind of the entry.
+| `US_RESOURCE_KINDS` | `["location", "thing", "resource"]` | Values of `US_FIELD_KIND` that mean "resource", compared without case. *New.*
+| `US_RESOURCE_MULTIBOOKING` | `""` | Field holding the maximum simultaneous bookings of a resource. Not set: no limit.
+| `US_RESOURCE_SEARCH` | `[]` | Fields searched by the resource field of the event form. Empty: uid, name and first address.
+| `US_RESOURCE_EXTRA_INFO` | `""` | Field shown under the resource name in the event form (e.g. "2nd floor, 12 seats").
+| `US_RESOURCE_DEFAULT_ACL` | `view-date-time` | Share level given to every user on the resource's calendar when it is created: `none`, `view-date-time` or `view-all`. See <<_the_resource_calendar>>. *New.*
+|===
+
+The `ui.HAS_RESOURCES` field of `GET /profile` is `true` when a user source of the user's domain has `US_HAS_RESOURCE`.
+The UI shows the resource field of the event form only then (or when the event already has resources).
+
+Example, an LDAP source where rooms carry `businessCategory: location` and `sogoMultipleBookings: 1`:
+
+[source,json]
+----
+"USER_SOURCE": {
+  "ldap_example": {
+    "US_TYPE": "ldap",
+    "US_HAS_RESOURCE": true,
+    "US_FIELD_KIND": "businessCategory",
+    "US_RESOURCE_KINDS": ["location", "thing"],
+    "US_RESOURCE_MULTIBOOKING": "sogoMultipleBookings",
+    "US_RESOURCE_SEARCH": ["cn", "mail", "description"],
+    "US_RESOURCE_EXTRA_INFO": "description",
+    "US_RESOURCE_DEFAULT_ACL": "view-date-time"
+  }
+}
+----
+
+==== Detecting a resource
+
+`ModuleUserSource.is_resource_record()`: an entry is a resource when its user source has `US_HAS_RESOURCE` and either:
+
+* LDAP only: its `objectClass` contains `calendarResource` (any case);
+* `US_FIELD_KIND` is set and one of the values of that field is in `US_RESOURCE_KINDS` (any case, any value of a multi-valued
+attribute). Missing or empty: a normal user.
+
+A user who logs in and matches these rules gets the user class `ressource`.
+To list or search the resources, the search is narrowed in the directory with the same rules (`_resource_condition`), so a source
+that has neither `US_FIELD_KIND` nor LDAP `objectClass` cannot list resources.
+
+==== Maximum bookings
+
+`ModuleUserSource.get_max_bookings()` reads the first value of `US_RESOURCE_MULTIBOOKING`:
+
+* missing, empty or not a number: `0`, no limit (a value that is not a number is logged);
+* `N > 0`: at most N;
+* any negative value: `-1`, one booking, forceable.
+
+==== Changes from SOGo 5
+
+[cols="1,2,2"]
+|===
+| | SOGo 5 | SOGo 6
+
+| Kind field | `KindFieldName` | `US_FIELD_KIND` (migrated)
+| Max bookings field | `MultipleBookingsFieldName` | `US_RESOURCE_MULTIBOOKING` (migrated)
+| Kinds meaning "resource" | `location`, `thing`, `group`; fixed; case-sensitive on LDAP | `US_RESOURCE_KINDS`, `group` no longer in the default; case-insensitive everywhere
+| LDAP `calendarResource` | always detected | needs `US_HAS_RESOURCE`
+| Default share of a resource calendar | none: each resource shared by hand (`sogo-tool manage-acl`) | `US_RESOURCE_DEFAULT_ACL`, `view-date-time` for everyone
+|===
+
+These changes are not migrated automatically: an admin who used the `group` kind adds it to `US_RESOURCE_KINDS`.
+
+=== The resource calendar
+
+A resource never logs in, so nothing is created for it at login. The first time it is needed (booked, or acted on by an admin),
+`InterfaceApiCalendarCalendar._ensure_resource_accounts()` and `ModuleCalendar.ensure_resource_calendar()` create:
+
+* its user profile, with the user class `ressource`, so users can subscribe to its calendar;
+* its personal calendar, named after the resource, owned by its uid (`US_FIELD_UID`), which may differ from its address.
+
+On creation only, the pseudo-user `<default>` (every authenticated user of the domain) gets `US_RESOURCE_DEFAULT_ACL` on the
+three classes (public, confidential, private), without create or delete rights. Changing the setting later does not touch the
+calendars that exist: an admin changes them through the admin ACL endpoints (see <<_administration>>).
+
+[cols="1,3"]
+|===
+| `US_RESOURCE_DEFAULT_ACL` | Effect
+
+| `view-date-time` | Every user sees the busy slots (title "Busy", no description, no attendees) and can book.
+| `view-all` | Every user sees the bookings in full and can book.
+| `none` | Nobody but the users granted by an admin can see, and so book, the resource.
+|===
+
+==== Who can book
+
+`ModuleCalendar._can_book()`: the organizer can book when they can see the resource's calendar at any level.
+Their own share wins; failing that, the `<default>` share counts. As in SOGo 5, there is no write right: the server writes the
+resource's copy itself. A user who cannot see the calendar gets `403 S000645`.
+
+The resource is found in the user sources of the *organizer's domain*: a domain with other user sources neither sees nor books it.
+
+=== Booking
+
+image::resources_booking_flow.svg[Booking flow]
+
+On `POST /calendars/<key>/events` and `PATCH /events/<key>`:
+
+. `find_calendar_resources()` looks the attendee addresses up in the user sources with `US_HAS_RESOURCE`. The address kept is the
+attendee's one, so the calendar module matches it in the event, whatever the case.
+. The resources invited get their profile and calendar if they have none yet.
+. `CalendarSources.register_attendee_owners()` maps each resource address to its uid: the propagation to the attendees puts the
+copy into the calendar of the uid.
+. `ModuleCalendar._book_resources()` runs *before* anything is saved, for every resource invited:
+.. `_can_book()`, or `403 S000645`;
+.. read the events of the resource's calendar over the booking window (recurring ones expanded);
+.. `ResourceBookingEngine.check()` returns the bookings in the way.
+. If one conflict cannot be forced: `409 S000647`. If there are only forceable conflicts and `force` is not set: `409 S000646`.
+Both carry `conflicts`, and nothing is saved.
+. Otherwise every resource is set `ACCEPTED`, `RSVP` removed, and `CUTYPE` set to `RESOURCE` when it was `INDIVIDUAL` or `UNKNOWN`.
+The event is saved, and the usual propagation copies it to every local attendee, the resources included.
+. The iMIP `REQUEST` is sent to the attendees, not to the resources (`exclude_emails`). The resources stay in the attendee list
+of the iCalendar payload, as `ACCEPTED`, so the other attendees see them.
+
+A cancelled event (`STATUS:CANCELLED`) or a transparent one (show as free) holds no slot: its resources are not checked.
+
+An attendee who is not the organizer and edits their own copy (reminders...) never books anything.
+
+==== The rules
+
+`ResourceBookingEngine`:
+
+* *Booking window.* The event; for a series (a master with a rule, not an occurrence), its occurrences until it ends,
+at most `RESOURCE_BOOKING_HORIZON_DAYS` (365) days after its start, as in SOGo 5.
+* *Bookings that never count:* the event itself (same UID, on an update), cancelled events, transparent events, bookings the resource
+declined or delegated. Deleted events are never read by the calendar sources.
+* *N = 0:* always accepted, nothing is read.
+* *N > 0:* for each occurrence, the highest number of bookings held at the same time within it (`_max_simultaneous`). Refused when it
+reaches N. A booking ending when another starts frees its place first. Not forceable.
+* *N = -1:* a conflict at the first overlapping booking, forceable.
+* At most 20 conflicts are reported per resource (`MAX_CONFLICTS_PER_RESOURCE`): a long series against a busy room would list hundreds.
+
+SOGo 5 counted every booking touching the event (with N = 2, the two bookings one after the other of <<_simultaneous_bookings>> refused
+the event), and had a bug in the count of the bookings the resource delegated. Neither is reproduced.
+
+==== Conflicts
+
+A refused booking answers with the error and the list of the bookings in the way:
+
+[source,json]
+----
+{
+  "error_code": "S000646",
+  "error_msg": "Resource Is Already Booked",
+  "data": null,
+  "conflicts": [
+    {
+      "resource_email": "room-a@example.org",
+      "resource_name": "Room A",
+      "date_start": "2026-04-22T09:00:00+00:00",
+      "date_end": "2026-04-22T10:00:00+00:00",
+      "forceable": true
+    }
+  ]
+}
+----
+
+Only the slot is given, never the title nor the organizer of the conflicting event: the organizer may only see the resource's
+calendar as date and time.
+
+To force, the client saves the same event again with `"force": true` in the body. `force` only overrides forceable conflicts:
+a resource with N > 0 that is full stays refused (`S000647`), whatever the client sends.
+
+==== Updates and deletion
+
+* *Update by the organizer.* The resources still invited are booked again on the new state of the event (time moved, recurrence changed,
+resource added). The resources removed from the attendees are looked up too, so the propagation finds their copy and deletes it.
+* *Deletion by the organizer.* The resources' copies are soft-deleted with the others: the slot is freed, the row stays as history.
+No `CANCEL` mail is sent to them.
+* *Cancellation* (`STATUS:CANCELLED` kept): the copy stays, but holds no slot.
+
+The history holds the last version of each booking: an update overwrites the copy, there is no change log.
+
+=== Invitations from outside SOGo
+
+image::resources_invitation_paths.svg[Local organizer and invitation from outside]
+
+A `REQUEST` received by mail never books a resource by itself (see <<_known_pitfalls>>).
+
+*Consent.* `POST /events/<key>/attendance` with `ACCEPTED` or `TENTATIVE`: the local attendee consents.
+`ModuleCalendar._book_resources_on_consent()` books, with the usual checks, the resources of the event that hold no copy of it yet:
+`_can_book()` applies to the attendee who accepts, then `_book_resources()`. On success, the resources are `ACCEPTED` in the attendee's copy
+and get their own copy. On a conflict, the answer is refused with `409` and `conflicts`, and can be forced with `force` as for an organizer.
+A resource already holding the event (booked by a local organizer, or by the consent of another attendee) is left as is.
+
+*Follow-up.* When the local attendee opens an update or a cancellation from the organizer (iMIP processed on mail opening,
+`InterfaceApiMailMail`), the resources holding the event follow it:
+
+* `REQUEST`: the resource's copy is updated. The organizer's payload usually lists the resource as `NEEDS-ACTION`: it stays `ACCEPTED`
+in the resource's copy and in the attendee's copy. An update from outside cannot be refused, so a resource over-booked by it is only logged.
+* `CANCEL`: the resource's copy is soft-deleted (the whole series, or one occurrence added to its exceptions), which frees the slot.
+Only the organizer of the stored event may cancel it.
+
+=== Free/busy
+
+`GET /freebusy` finds a resource by its uid or by its address (the event form asks for its attendees by address).
+A resource has no user preferences (no working hours): `FreeBusyEngine.compute_resource()` follows its maximum bookings, as in SOGo 5:
+
+* N = 0: always free;
+* N > 0: busy only where N bookings overlap (it cannot take one more);
+* N = -1: busy from the first booking.
+
+Cancelled and transparent bookings are left out. Titles are never given.
+SOGo 5 counted the bookings per quarter of an hour; SOGo 6 computes exact periods.
+
+=== Search
+
+`GET /shared-addressbooks/resources?search=&page=&page_size=` feeds the resource field of the event form:
+
+* resources only, from the user sources with `US_HAS_RESOURCE`, on their `US_RESOURCE_SEARCH` fields;
+* the visibility rules of the address book apply (`US_HIDDEN_USER`, domain partition, unit...);
+* `search`: case-insensitive substring, at least 2 characters (422 otherwise); omitted, every resource is listed;
+* sorted by name then address, 1000 results at most for all the user sources, paginated (`page_size` 20 by default, 100 max),
+total in the `X-Pagination` header.
+
+Each result: `us_uid`, `uid`, `name`, `email` (to invite), `description` (`US_RESOURCE_EXTRA_INFO`), `kind` (`US_FIELD_KIND`)
+and `max_bookings`.
+
+The address book search (autocompletion of attendees) is unchanged and still returns resources too: a resource typed in the attendee
+field is detected and booked the same way.
+
+=== Administration
+
+The admin API (`/api/admin/v1/calendar/...`) acts on any calendar, without ACL check, with the settings of the domain given in
+`?domain=`. The administrator has no account in the domain: the user sources are read with their bind DN, so a user source that binds
+as the user cannot be read here.
+
+* *Resources.* List every resource of the domain, with its calendar key (null until the first booking).
+Unlike the search, the visibility rules do not apply.
+* *History.* Every stored row of a calendar in a range, in full whatever its privacy, with `is_deleted`. Rows are not expanded: a series
+is its master row plus its detached occurrences.
+* *Free a resource.* Delete an event from one calendar only: on a resource calendar it frees the slot. Nobody is notified, the other copies
+are left unchanged.
+* *Take a resource off an event.* The booking is deleted, and the resource leaves the attendee list of every local copy (organizer and attendees),
+whose `SEQUENCE` is increased. When the organizer is local, the attendees get the update from the organizer's address (`notified`);
+as for the agent's reminders, this relies on the domain relay accepting the submission without the organizer's password.
+* *Purge.* Physically remove the deleted rows of one calendar, or of every calendar of a user or resource. History is kept forever otherwise:
+there is no automatic purge of resource calendars.
+* *ACL.* Read, replace or change the shares of any calendar, with the rules of the owner's own sharing. On a resource calendar,
+`user_class: anyone` sets who can see, and so book, the resource. SOGo 5 needed `sogo-tool manage-acl` or a login as the resource.
+
+=== UI
+
+* *Event form.* A "Resources" field under the attendees, shown when `ui.HAS_RESOURCES` is true or the event already has resources
+(`event-form/resource-input.tsx`). It searches `GET /shared-addressbooks/resources` and shows the description, the kind and the booking
+limit ("no limit", "one at a time, can be forced", "up to N at once"). A picked resource is added to the attendees with `cutype: resource`;
+the people field and the resource field edit the same attendee list, split on `cutype` (`resource` or `room`).
+* *Conflicts.* On `409 S000646` or `S000647`, the form keeps its values and shows `ResourceConflictDialog`: the resource and slot of each conflict,
+and "Book anyway" only when every conflict is forceable. "Book anyway" saves again with `force: true`.
+No error toast is shown for these two codes (`parseResourceBookingError`, `utils/resource-booking.ts`).
+* *Event view.* The resources are listed apart from the people, with their participation status.
+* *Answering an invitation.* In the event view and in the invitation widget of a mail, a refused answer (resource busy) opens the same dialog;
+"Book anyway" answers again with `force: true` (`use-event-attendance.ts`).
+
+=== API
+
+[cols="2,3"]
+|===
+| Endpoint | Role
+
+| `GET /profile` | `ui.HAS_RESOURCES`: a user source of the domain holds resources.
+| `GET /shared-addressbooks/resources` | Search the resources, see <<_search>>.
+| `POST /calendars/<key>/events` | Resources among the attendees are booked. `force`: book despite forceable conflicts.
+| `PATCH /events/<key>` | Same, on the new state of the event.
+| `DELETE /events/<key>` | Frees the resources (copies soft-deleted, no mail to them).
+| `POST /events/<key>/attendance` | Accepting books the resources of an invitation, see <<_invitations_from_outside_sogo>>. `force` as above.
+| `GET /freebusy` | Resources by uid or address, see <<_freebusy>>.
+| `GET /api/admin/v1/calendar/resources?domain=` | Every resource of the domain, with its calendar key.
+| `DELETE /api/admin/v1/calendar/resources/<uid>/events/<event_key>?domain=` | Take the resource off the event (`event_key` in the resource calendar).
+| `GET /api/admin/v1/calendar/users/<uid>/calendars` | Calendars owned by a user or a resource.
+| `GET /api/admin/v1/calendar/users/<uid>/calendars/<key>/events?start=&end=&include_deleted=` | History of a calendar.
+| `DELETE /api/admin/v1/calendar/users/<uid>/calendars/<key>/events/<event_key>` | Delete an event from this calendar only.
+| `POST /api/admin/v1/calendar/users/<uid>/clean?calendar_key=` | Purge the deleted rows. Cannot be undone.
+| `GET`, `PUT`, `PATCH /api/admin/v1/calendar/users/<uid>/calendars/<key>/acl?domain=` | Shares of any calendar, as `/calendars/<key>/share` for its owner.
+|===
+
+=== Errors
+
+[cols="1,1,3"]
+|===
+| Code | HTTP | Meaning
+
+| S000645 | 403 | The organizer (or the attendee who accepts) cannot see the resource's calendar, so cannot book it.
+| S000646 | 409 | A resource is already booked; saving again with `force: true` books it (`conflicts`).
+| S000647 | 409 | A resource reached its maximum simultaneous bookings; cannot be forced (`conflicts`).
+| S000648 | 400 | Admin history: `end` must be after `start`.
+| S000649 | 404 | Admin: no resource with this uid in the user sources of the domain.
+|===
+
+=== Known limits and open points
+
+* No lock between the check and the save: two organizers booking the same resource at the same instant can both be accepted.
+* Recurring events are checked over one year from their start; beyond it, a series can over-book a resource.
+* A resource follows the updates and cancellations of an outside organizer only when a local attendee opens the mail carrying them.
+* An update from an outside organizer cannot be refused: a resource over-booked by it is only logged.
+* `US_RESOURCE_DEFAULT_ACL` only applies when the resource calendar is created; existing calendars are changed through the admin ACL endpoints.
+* "Take a resource off an event" notifies the attendees without the organizer's credentials: it needs a relay accepting the submission.
+* No admin UI yet: the admin operations are API only.
+* The address book search still returns resources: a resource typed in the attendee field is booked the same way, but the form shows it with
+the people until the event is saved (the server then sets `CUTYPE=RESOURCE`).

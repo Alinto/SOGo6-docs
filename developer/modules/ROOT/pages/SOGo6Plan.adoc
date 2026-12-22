@@ -1094,6 +1094,22 @@ Events
 
 '''
 
+**Resources**
+
+* [*] 100%: detect resources in LDAP and SQL user sources (US_HAS_RESOURCE, US_FIELD_KIND, US_RESOURCE_KINDS, LDAP objectClass calendarResource)
+* [*] 100%: search the resources to invite (US_RESOURCE_SEARCH, US_RESOURCE_EXTRA_INFO)
+* [*] 100%: book a resource invited to an event: auto-accept when free, checked again on every update
+** [*] 100%: maximum simultaneous bookings (US_RESOURCE_MULTIBOOKING: no limit, N, or one that can be forced)
+** [*] 100%: recurring events checked over one year
+* [*] 100%: no iMIP mail sent to a resource
+* [*] 100%: invitation from outside SOGo: the resource is booked when a local attendee accepts it
+* [*] 100%: resource calendar created on first booking, shared by default as date and time (US_RESOURCE_DEFAULT_ACL)
+* [*] 100%: free/busy of a resource from its maximum bookings
+* [*] 100%: admin API: list resources, booking history, free a resource, take a resource off an event, purge, ACL of any calendar
+* [ ] 0%: lock against two simultaneous bookings of the same resource
+
+'''
+
 **Tasks**
 
 * [ ]  80%: list all tasks (across calendars). (missing pagination)
@@ -1217,6 +1233,10 @@ Journals are dated notes. New feature of SOGo 6.
 * [*] 100%: move an event to another calendar
 * [*] 100%: answer an invitation (accept / decline / tentative)
 * [*] 100%: popup reminders while the app is open
+* [*] 100%: resources field in the event form (shown when the domain has resources)
+* [*] 100%: resource conflicts dialog, with "Book anyway" when the resources allow it
+* [*] 100%: resources shown apart from the attendees in the event view
+* [ ] 0%: admin UI for resources (history, free a resource, ACL)
 
 '''
 

@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="330" viewBox="0 0 900 330">
+  <defs>
+    <style>
+      text { font-family: Helvetica, Arial, sans-serif; font-size: 13px; fill: #1a202c; }
+      .t { font-weight: bold; }
+      .s { font-size: 11px; fill: #4a5568; }
+      .axis { stroke: #a0aec0; stroke-width: 1; }
+      .grid { stroke: #e2e8f0; stroke-width: 1; stroke-dasharray: 3 3; }
+      .held { fill: #fffaf0; stroke: #b7791f; stroke-width: 1.2; }
+      .new { fill: #ebf8ff; stroke: #2b6cb0; stroke-width: 1.6; }
+      .ok { font-size: 12px; font-weight: bold; fill: #2f855a; }
+      .no { font-size: 12px; font-weight: bold; fill: #c53030; }
+      .panel { fill: #f7fafc; stroke: #cbd5e0; stroke-width: 1; }
+    </style>
+  </defs>
+  <rect width="900" height="330" fill="#ffffff"/>
+
+  <!-- Left panel: SOGo 6 -->
+  <rect class="panel" x="20" y="20" width="420" height="290" rx="8"/>
+  <text class="t" x="230" y="45" text-anchor="middle">Resource with N = 2: bookings held at the same time</text>
+
+  <!-- time axis 9:00 at x=80, 11:00 at x=400, 160 px per hour -->
+  <line class="grid" x1="80" y1="60" x2="80" y2="250"/>
+  <line class="grid" x1="240" y1="60" x2="240" y2="250"/>
+  <line class="grid" x1="400" y1="60" x2="400" y2="250"/>
+  <line class="axis" x1="70" y1="250" x2="410" y2="250"/>
+  <text class="s" x="80" y="266" text-anchor="middle">9:00</text>
+  <text class="s" x="240" y="266" text-anchor="middle">10:00</text>
+  <text class="s" x="400" y="266" text-anchor="middle">11:00</text>
+
+  <rect class="held" x="80" y="75" width="160" height="34" rx="4"/>
+  <text x="160" y="97" text-anchor="middle">booking A</text>
+  <rect class="held" x="240" y="120" width="160" height="34" rx="4"/>
+  <text x="320" y="142" text-anchor="middle">booking B</text>
+  <rect class="new" x="80" y="180" width="320" height="34" rx="4"/>
+  <text class="t" x="240" y="202" text-anchor="middle">new event 9:00-11:00</text>
+
+  <text class="s" x="230" y="235" text-anchor="middle">A and B never overlap: at most 1 booking held at any instant</text>
+  <text class="ok" x="230" y="292" text-anchor="middle">SOGo 6: 1 &lt; 2, accepted (the new event is the 2nd)</text>
+
+  <!-- Right panel: rules -->
+  <rect class="panel" x="460" y="20" width="420" height="290" rx="8"/>
+  <text class="t" x="670" y="45" text-anchor="middle">Same case, other ways of counting</text>
+
+  <text class="t" x="480" y="80">Counting every booking touching the slot</text>
+  <text class="s" x="480" y="98">(SOGo 5): A + B = 2 bookings, 2 ≥ N</text>
+  <text class="no" x="480" y="118">refused</text>
+
+  <text class="t" x="480" y="155">N = 1</text>
+  <text class="s" x="480" y="173">A (or B) is held: 1 ≥ N</text>
+  <text class="no" x="480" y="193">409 S000647, cannot be forced</text>
+
+  <text class="t" x="480" y="230">N = -1</text>
+  <text class="s" x="480" y="248">an overlapping booking exists</text>
+  <text class="no" x="480" y="268">409 S000646, can be forced</text>
+
+  <text class="t" x="680" y="155">N = 0</text>
+  <text class="s" x="680" y="173">no limit, nothing is read</text>
+  <text class="ok" x="680" y="193">accepted</text>
+</svg>
