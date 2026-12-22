@@ -81,7 +81,7 @@ not replaced: they are removed by hand.
 == What is given
 
 A domain configures the clients unless `SOGO_D_CLIENT_CONFIG_ENABLED` (user module settings, True by default) is off:
-`ERROR_CLIENT_CONFIG_DISABLED` (S001604, 403) then, and an empty 404 from the discovery. A download link already given
+`ERROR_CLIENT_CONFIG_DISABLED` (S001704, 403) then, and an empty 404 from the discovery. A download link already given
 stays valid until it expires.
 
 * *Mail* - when the public IMAP and submission servers of the domain are set (`SOGO_D_IMAP_SERVER_PUBLIC`,
@@ -94,7 +94,7 @@ stays valid until it expires.
 * *Address books of macOS* - the address books of the user and the ones it subscribed to, named as in the DAV paths
   (`DavLayout.addressbook_name`), then the directories listed whole (`US_AUTO_SEARCH`), named after their source.
 * *Nothing* - for a domain whose users do not sign in with a password (`SOGO_D_AUTH_TYPE` other than `plain`): they
-  have no password to type, and the DAV server refuses them. `ERROR_CLIENT_CONFIG_NOTHING_TO_CONFIGURE` (S001601),
+  have no password to type, and the DAV server refuses them. `ERROR_CLIENT_CONFIG_NOTHING_TO_CONFIGURE` (S001701),
   as for a domain that gives neither mail nor DAV.
 
 == API
@@ -105,9 +105,9 @@ All under `/api/user/v1/client-configs`:
 |===
 | Method | Path | Answer
 
-| GET | `` | `clients` (`ios`, `macos`, `davx5` with its `link` when DAV is given) and `manual`, the parameters to type. S001604 when the domain turned it off, S001601 when nothing is given.
-| POST | `/\{client\}/download` | For `ios` and `macos`: `url`, the absolute link of the download (`SOGO_P_PUBLIC_BASE_URL`), and `expires_in`, 300. S001600 for an unknown client, S001602 for `davx5`, S001604 when the domain turned it off.
-| GET | `/downloads/\{token\}` | Public. The profile (`application/x-apple-aspen-config`, attachment `<domain>.mobileconfig`, the name encoded as RFC 6266 when it is not ASCII), once. S001603 for a token unknown, expired or used.
+| GET | `` | `clients` (`ios`, `macos`, `davx5` with its `link` when DAV is given) and `manual`, the parameters to type. S001704 when the domain turned it off, S001701 when nothing is given.
+| POST | `/\{client\}/download` | For `ios` and `macos`: `url`, the absolute link of the download (`SOGO_P_PUBLIC_BASE_URL`), and `expires_in`, 300. S001700 for an unknown client, S001702 for `davx5`, S001704 when the domain turned it off.
+| GET | `/downloads/\{token\}` | Public. The profile (`application/x-apple-aspen-config`, attachment `<domain>.mobileconfig`, the name encoded as RFC 6266 when it is not ASCII), once. S001703 for a token unknown, expired or used.
 |===
 
 The download works so because Safari installs a profile it opens itself, not one fetched by the webmail: the webmail
