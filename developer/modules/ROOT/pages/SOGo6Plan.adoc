@@ -1,11 +1,16 @@
 = Sogo 6 TODO
 :page-toclevels: 4
 
-*Last update: **2026/06/02***
+*Last update: **2026/12/22***
 
 * [*] 100%: Done
 * [ ]  80%: Partially done (may need updates or work)
 * [ ]   0%: Not started or in early stage
+
+[NOTE]
+====
+Status of the `develop` branches of the backend and the frontend.
+====
 
 == Public and Community
 
@@ -24,8 +29,8 @@ These files are detected by GitHub, with an easy link to them.
 
 '''
 
-* [ ] 0% (backend) CONTRIBUTING.md: file to explain how to contribute to the repo
-* [ ] 0% (frontend) CONTRIBUTING.md: file to explain how to contribute to the repo
+* [ ] 50% (backend) CONTRIBUTING.md: present, says contributions are not open yet (its title wrongly says "SOGo6-UI")
+* [ ] 50% (frontend) CONTRIBUTING.md: present, says contributions are not open yet
 
 Include the link to our dev docs, the coding rules, and whether they need to open an issue...
 
@@ -59,7 +64,7 @@ Cannot be missed when we're going public.
 The community will now report their bugs, issues, or feature requests directly on GitHub.
 
 * [ ] 0%: set the rules on issues
-* [ ] 0%: set the template for issue creation
+* [ ] 50%: set the template for issue creation (bug report form only)
 * [ ] 0%: set the rules on Pull Requests
 
 === Website
@@ -125,10 +130,10 @@ reported will be more thorough
 '''
 
 * [ ] 70%: Dockerfile to build SOGo 6 backend
-* [ ] 70%: Dockerfile to build SOGo 6 frontend
+* [*] 100%: Dockerfile to build SOGo 6 frontend (production image; Dockerfile.static is legacy)
 
-There are already Dockerfiles, but for the devcontainer, and they don't start the services. We need to make
-new ones from them for no-dev mode.
+The backend image (`deploy/local/Dockerfile.local`) starts gunicorn, but it is still on Python 3.14 (the project is on 3.15),
+installs from its own `pyproject.toml`, runs as root and cannot start the agent.
 
 '''
 
@@ -163,7 +168,7 @@ Once the SOGo 6 backend is installed, how to run and configure it.
 
 * [*] 100%: use either ENV or file for process params (params needed to run SOGo 6)
 * [*] 100%: use a JSON file for system and domain params (params stored in database)
-* [ ] 50%: Add parameters to either start the web server or the agent
+* [ ] 80%: Add parameters to either start the web server or the agent (gunicorn for the web server, `poetry run agent` / `poetry run agent-beat` for the agent; the image only starts the web server)
 
 '''
 
@@ -174,15 +179,15 @@ The SOGo 6 backend uses a technology called Web Server Gateway Interface (WSGI).
 Flask is only the web framework; it cannot be used alone (only for dev purposes). There are several
 gateways, but the focus is on Gunicorn, the most used. Admins will be free to replace Gunicorn if they want.
 
-* [ ] 90%: Add a basic gunicorn config to run SOGo
-* [ ] 0%: Expose the gunicorn config file to be modified.
+* [*] 100%: Add a basic gunicorn config to run SOGo
+* [ ] 30%: Expose the gunicorn config file to be modified (workers, bind and log level can be set with GUNICORN_WORKERS, GUNICORN_BIND and GUNICORN_LOGLEVEL; the file itself is inside the app)
 
 '''
 
 The frontend has almost no parameters.
 
 * [*] 100%: use ENV for params
-* [ ] 0%: Define how to deploy the user UI and the admin UI
+* [*] 100%: Define how to deploy the user UI and the admin UI (one image; the admin UI is chosen by hostname with NEXT_PUBLIC_ADMIN_DOMAINS)
 
 ==== Update
 
@@ -191,11 +196,14 @@ No thought has been given to how to update SOGo:
 * In case of image -> update the image
 * In case of raw install -> re-run apt/yum/script to update
 
+* [*] 100%: Automatic database update at startup (version stored in database, one update script per version, safe to run twice)
+* [ ]   0%: Rollback when the database is newer than SOGo
+
 == Robustness
 
 * [ ]   0%: Heavy load (lots of requests)
-* [ ]   0%: test with different architectures (PostgreSQL vs MariaDB, Dovecot vs Cyrus)
-* [ ]   0%: Requirements (resources needed, Python version needed...)
+* [ ]  30%: test with different architectures (PostgreSQL and MariaDB both supported and tested; Cyrus not tested; no CI matrix)
+* [ ]  20%: Requirements (Python >= 3.13, CI on 3.13 and 3.15; resources not defined)
 
 
 == Documentation
@@ -208,20 +216,15 @@ Antora is the framework that builds the docs into HTML
 
 * [ ]  80%: set up Antora UI (missing version management)
 * [ ]   0%: CI to auto-deploy docs on our website
-* [ ]   0%: Customize the docs (color, view...)
+* [ ]  30%: Customize the docs (color, view...) (custom CSS and header)
 
 === Admin
 
 This doc is for system administrators who will install, deploy, and integrate SOGo
 
-* [ ] 0%: doc on how to install, update
-* [ ] 0%: Doc on how to deploy
-* [ ] 5%: Doc on settings
-
-[NOTE]
-====
-5% because the params are only commented in our Python files...
-====
+* [ ] 10%: doc on how to install, update (pages exist, mostly placeholders for the alpha)
+* [ ] 10%: Doc on how to deploy
+* [ ] 80%: Doc on settings (process, system, domain, auth, user sources, modules, mail, calendar and contacts)
 
 * [ ] 0%: Doc on specific topics (how to define an IMAP server, how to add an alias, resources...)
 
@@ -231,11 +234,11 @@ Documentation used by us and any future collaborator or contributor.
 
 * [ ] 50%: How to run SOGo in dev mode
 * [ ] 50%: Coding rules
-* [ ] 50%: Core Concepts and architecture
+* [ ] 80%: Core Concepts and architecture
 
 == Migration SOGo 5 to 6
 
-* [ ]  30%: Migrate sogo.conf (SOGo 5) to SOGo 6
+* [*] 100%: Migrate sogo.conf (SOGo 5) to SOGo 6 (migration script and equivalence table)
 * [ ]   0%: Migrate data
 
 == SOGo 6 Features
@@ -259,7 +262,7 @@ to properly explain which features this code applies to.
 * [*] 100%: Check the cache
 * [*] 100%: Check database connection
 * [*] 100%: Check database structure
-* [ ]   0%: Update database structure when there is a new version, if needed
+* [*] 100%: Update database structure when there is a new version, if needed
 * [ ]   0%: Check the agent
 * [*] 100%: Check if SOGo 6 is already configured in the database
 * [*] 100%: If not, check if configuration files have been provided, then populate the database
@@ -267,8 +270,10 @@ to properly explain which features this code applies to.
 
 '''
 
-* [ ]   0%: handle SSL mode for PostgreSQL
-* [ ]   0%: handle SSL mode for MySQL/MariaDB
+* [*] 100%: handle SSL mode for PostgreSQL
+* [*] 100%: handle SSL mode for MySQL/MariaDB
+* [*] 100%: TLS and certificate check settings for all external services (IMAP, SMTP, Sieve, LDAP)
+* [*] 100%: Several LDAP hosts with failover
 
 
 ==== UI
@@ -280,8 +285,8 @@ to properly explain which features this code applies to.
 
 ==== Backend
 
-* [ ] 50%: Set CORS policy (hardcoded IP for dev)
-* [ ]  0%: Add param to store trusted base url.
+* [*] 100%: Set CORS policy (process setting CORS_ORIGINS)
+* [ ]  50%: Add param to store trusted base url (SOGO_P_PUBLIC_BASE_URL exists, only used for calendar public links)
 
 //-
 
@@ -291,12 +296,18 @@ to properly explain which features this code applies to.
 
 * [*] 100%: Check if request has correct content-type for the endpoint
 * [*] 100%: Protect authenticated endpoints
-* [ ] 70%: If token, check if user is still valid (not entirely implemented + missing param to add grace period)
+* [ ] 90%: If token, check if user is still valid (checked on every request; missing grace period param for plain auth)
 
 '''
 
-* [ ] 50%: Add protection for module access (admin domain settings param)
-* [ ] 50%: Add protection for module access (user source param)
+* [*] 100%: Add protection for module access (admin domain settings param)
+* [*] 100%: Add protection for module access (user source param)
+
+'''
+
+* [*] 100%: Trust X-Forwarded-For behind reverse proxies (SOGO_P_PROXY_FIX_X_FOR)
+* [*] 100%: Hard cap on request body size
+* [*] 100%: Async job endpoints: status, cancel, result
 
 ==== UI
 
@@ -322,13 +333,16 @@ The only example for now is whether the UI will do the login in two steps (first
 * [ ]   0%: Password change token (a token that only allows the user to change their password)
 * [*] 100%: logout (end user session) from SOGo
 * [ ]   0%: Force user to change their password (on admin action) (plain)
-* [ ]   0%: Force user to set an MFA method (on admin action) (plain)
+* [ ]  50%: Force user to set an MFA method (per domain with SOGO_D_LOGIN_MFA_FORCE, admin can reset a user's MFA; no per-user force)
+* [*] 100%: Block login after too many failed attempts (SOGO_D_LOGIN_CHECK_*)
+* [*] 100%: Login domain picker (SOGO_S_LOGIN_DOMAINS)
+* [*] 100%: Login with any LDAP field (US_LDAP_BIND_FIELDS)
 
 '''
 
-* [ ]   0%: OpenID auth method
-* [ ]   0%: revoke OpenID token
-* [ ]   0%: Avoid loop on SSO login/logout
+* [*] 100%: OpenID auth method (with token refresh, allowed redirects, email_verified check)
+* [*] 100%: revoke OpenID token (at logout, optional end-session)
+* [*] 100%: Avoid loop on SSO login/logout (no automatic redirect to the SSO: the user enters their address first; logout and SSO errors land on the login page)
 
 '''
 
@@ -337,7 +351,7 @@ The only example for now is whether the UI will do the login in two steps (first
 
 '''
 
-* [ ]   0%: MFA TOTP
+* [*] 100%: MFA TOTP
 
 ==== UI
 
@@ -348,13 +362,14 @@ The only example for now is whether the UI will do the login in two steps (first
 **2-step login**
 
 * [*] 100%: Show view to enter mail only (2-step login)
-* [ ]   0%: Show error if no domain and SOGO_S_DOMAINLESS_LOGIN = False
-* [ ]   0%: Show error if domain is rejected by SOGO_S_REJECT_UNKNOWN_DOMAIN
+* [ ]  50%: Show error if no domain and SOGO_S_DOMAINLESS_LOGIN = False (server message shown raw, not translated)
+* [ ]  50%: Show error if domain is rejected by SOGO_S_REJECT_UNKNOWN_DOMAIN (server message shown raw, not translated)
 * [*] 100%: Get login method (plain, SSO...)
 * [*] 100%: If plain, show view to enter password
 ** [ ]   0%: Show password recovery button if SOGO_D_PWD_RECOVERY
 ** [*] 100%: Show error if credentials fail
-* [ ]   0%: If SSO, redirect to "location"
+* [*] 100%: If SSO, redirect to "location" (with translated SSO errors)
+* [*] 100%: Login domain picker when SOGO_S_LOGIN_DOMAINS is set
 
 '''
 
@@ -376,35 +391,40 @@ The only example for now is whether the UI will do the login in two steps (first
 *** [ ]   0%: Can choose question and submit answer
 *** [ ]   0%: If success -> view to change password
 ** [ ]   0%: if mail does not exist or has nothing set up -> "Impossible to make a password recovery for this account"
-* [ ]   0%: If MFA TOTP, show view to enter the code
+* [*] 100%: If MFA TOTP, show view to enter the code
 * [ ]   0%: If any action that needs to change the password, show the correct view.
-* [ ]   0%: If MFA forced, show the correct view.
+* [*] 100%: If MFA forced, show the correct view (enrolment with QR code)
 * [ ]   0%: If password recovery is forced, or any action that needs to change the password, show the correct view.
 
 === Main UI view
 
 ==== Backend
 
-* [ ]  90%: Endpoint to get admin and user settings that affect UI view. (missing a few settings)
+* [*] 100%: Endpoint to get admin and user settings that affect UI view (GET /profile; password policy names differ: backend US_DB_PWD_*, UI US_PWD_*)
 
 ==== UI
 
 * [*] 100%: Show SOGo logo
-* [*] 100%: Show Mail button if allowed by SOGO_D_MODULE_ACCESS
-* [*] 100%: Show Calendar button if allowed by SOGO_D_MODULE_ACCESS
-* [*] 100%: Show Tasks button if allowed by SOGO_D_MODULE_ACCESS
-* [ ]   0%: Show Journal logo if allowed by SOGO_D_MODULE_ACCESS
-* [*] 100%: Show Contact logo if allowed by SOGO_D_MODULE_ACCESS
-* [ ]   0%: Show profile picture according to user settings
+* [ ]  50%: Show Mail button if allowed by SOGO_D_MODULE_ACCESS (the module rail always shows it; only the side panel is hidden)
+* [ ]  50%: Show Calendar button if allowed by SOGO_D_MODULE_ACCESS (the module rail always shows it; only the side panel is hidden)
+* [ ]  50%: Show Tasks button if allowed by SOGO_D_MODULE_ACCESS (the module rail always shows it)
+* [ ]  10%: Show Journal (Notes) button if allowed by SOGO_D_MODULE_ACCESS (placeholder page, no access check)
+* [ ]  50%: Show Contact button if allowed by SOGO_D_MODULE_ACCESS (the module rail always shows it; only the side panel is hidden)
+* [*] 100%: Show profile picture according to user settings
 * [*] 100%: Show CN (Common Name) and mail as a button for theming, profile, settings, and logout
-* [ ]  20%: Show module according to user preferences (SOGO_U_FIRST_MODULE) (can set the preferences but this does not affect login)
+* [ ]  80%: Show module according to user preferences (SOGO_U_FIRST_MODULE) (applied after login; "last" is not remembered)
 * [ ]   0%: Show message of the day (not done by backend)
+* [*] 100%: Left module rail with unread badge and side-panel toggle
+* [ ]  60%: Fast-access side panel (calendar, contacts, tasks; notes "coming soon")
+* [*] 100%: Light / dark / system theme
+* [*] 100%: Accessibility themes (dyslexia font, color-blindness palettes)
+* [*] 100%: Mobile layout (module tabs, create button) and skip link
 
 '''
 
 **Custom Theming**
 
-* [ ]  10%: Allow admin to make custom theming (logo, color...) -> global.css that can be customized
+* [ ]  10%: Allow admin to make custom theming (logo, color...) -> global.css that can be customized (CSS comes from a built-in UI route, nothing admin-configurable yet)
 * [ ]   0%: Admin has a UI to change the theme.
 
 === Mail Accounts and Identities
@@ -415,9 +435,11 @@ The only example for now is whether the UI will do the login in two steps (first
 * [*] 100%: Return quota if mail server handles it.
 * [*] 100%: Endpoint to list delegations
 * [*] 100%: Endpoint to delegate one or several accounts; meaning giving another user the right to use our identity to send mail
-* [*] 100%: Endpoint to purge all folders of an account (delete mail older than X), if allowed by admin, with a minimal date allowed. (admin settings not used yet)
+* [ ]  80%: Endpoint to purge all folders of an account (delete mail older than X), if allowed by admin, with a minimal date allowed. (admin settings SOGO_D_MAIL_PURGE_* not checked by the backend)
 ** [ ]   0%: Add an option to not delete messages flagged as important
-* [*] 100%: Endpoint to search among all mails in all folders (in review)
+* [*] 100%: Endpoint to search among all mails in all folders
+* [*] 100%: Endpoint to list all tags of a mailbox (built-in labels + user categories)
+* [*] 100%: Batch action across several folders of a mailbox (tag, move, copy, spam, ham, delete, download)
 
 '''
 
@@ -429,17 +451,18 @@ The only example for now is whether the UI will do the login in two steps (first
 ** [*] 100%: Can change name, if allowed by admin
 ** [*] 100%: Can set reply-to, if allowed by admin
 ** [*] 100%: Can add, modify, remove one or several signatures
+** [*] 100%: Default signature per identity
 * [*] 100%: Can add other identities, if allowed by admin
 
 '''
 
 **Security**
 
-* [ ]   0%: Add PKCS7 certificate to sign mail and receive encrypted mail
-* [ ]   0%: Add OpenPGP certificate to sign mail and receive encrypted mail
-* [ ]   0%: Manage certificate renewal (keep expired private key to still be able to decrypt old mails)
+* [*] 100%: Add PKCS7 certificate to sign mail and receive encrypted mail
+* [*] 100%: Add OpenPGP certificate to sign mail and receive encrypted mail
+* [ ]  60%: Manage certificate renewal (keep expired private key to still be able to decrypt old mails) (expired keys kept for decryption, newest valid key used to sign; missing: renewing a PGP key that keeps its fingerprint, importing an already expired key)
 * [ ]   0%: Endpoint to update password
-* [ ]   0%: Endpoint to set TOTP
+* [*] 100%: Endpoint to set TOTP
 * [ ]   0%: Endpoint to set password recovery
 ** [ ]   0%: Can set secondary mail, if allowed by admin
 ** [ ]   0%: Can set questions/answers, if allowed by admin
@@ -453,7 +476,7 @@ The only example for now is whether the UI will do the login in two steps (first
 ** [*] 100%: IMAP settings (hostname, port, encryption, auth - login/plain -, username and password)
 ** [*] 100%: SMTP settings (hostname, port, encryption, auth - login/plain -, username and password)
 ** [*] 100%: One, or several, identities without limit from admin
-** [ ]   0%: add certificates
+** [*] 100%: add certificates
 
 ==== UI
 
@@ -462,10 +485,10 @@ The only example for now is whether the UI will do the login in two steps (first
 * [*] 100%: Get all accounts
 * [*] 100%: Button to switch between them
 * [*] 100%: Shortcut to create them if allowed by SOGO_D_ALLOW_EXT_MAIL_ACCOUNT
-* [*]   0%: Show quota if available, with soft quota. Add warning icon if close to max.
+* [*] 100%: Show quota if available, with soft quota. Add warning icon if close to max.
 ** [ ]   0%: If any action, except remove, fails because of a full quota (save draft, copy mail to...), show a proper error message explaining why
 ** [ ]   0%: If the remove action fails because of a full quota, ask to delete permanently
-* [ ]  10%: Button to show delegations and modify them (backend missing)
+* [ ]  60%: Button to show delegations and add them (main account only; no removal, the backend has no endpoint for it)
 * [*]  100%: Button to purge, if allowed
 ** [*]  100%: ask for date (with minimal date set by admin)
 ** [*]  100%: ask for permanent deletion (instead of moving to trash)
@@ -479,9 +502,9 @@ The only example for now is whether the UI will do the login in two steps (first
 
 * [*] 100%: User can choose profile picture if allowed by admin (does not follow admin rules)
 ** [*] 100%: User can choose default profile picture
-** [*]   0%: User can choose Gravatar profile picture
-** [*]   0%: User can choose Libravatar profile picture
-* [ ] 80%: See user info (not linked to user source)
+** [*] 100%: User can choose Gravatar profile picture
+** [*] 100%: User can choose Libravatar profile picture
+* [ ] 80%: See user info (uid, name and mail come from the user source at login; company, team and aliases are shown but not sent by the backend)
 * [*] 100%: Get identities of the main account
 ** [*] 100%: Can change name, if allowed by admin
 ** [*] 100%: Can set reply-to, if allowed by admin
@@ -490,10 +513,11 @@ The only example for now is whether the UI will do the login in two steps (first
 
 **Security**
 
-* [ ]   0%: Add PKCS7 certificate to sign mail and receive encrypted mail
-* [ ]   0%: Add OpenPGP certificate to sign mail and receive encrypted mail
-* [ ]   0%: user can update password if allowed
-* [ ]   0%: user can set TOTP if allowed
+* [*] 100%: Add PKCS7 certificate to sign mail and receive encrypted mail
+* [*] 100%: Add OpenPGP certificate to sign mail and receive encrypted mail
+* [ ]   0%: warn the user before an own key expires (only the date is shown)
+* [ ]  30%: user can update password if allowed (form shown, not wired; no backend endpoint)
+* [*] 100%: user can set TOTP if allowed
 * [ ]   0%: user can set password recovery method
 ** [ ]   0%: user can set secondary email
 ** [ ]   0%: user can set questions/answers
@@ -504,7 +528,8 @@ The only example for now is whether the UI will do the login in two steps (first
 ** [*] 100%: IMAP settings (hostname, port, encryption, auth - login/plain -, username and password)
 ** [*] 100%: SMTP settings (hostname, port, encryption, auth - login/plain -, username and password)
 ** [*] 100%: One, or several, identities without limit from admin
-** [ ]   0%: Security
+** [*] 100%: Security: certificates
+* [*] 100%: Mail general preferences and mail labels (categories)
 
 
 === Mail Folders
@@ -513,43 +538,45 @@ The only example for now is whether the UI will do the login in two steps (first
 
 * [*] 100%: Endpoint, list folders or get one specific
 * [*] 100%: Endpoint, list shared folders or get one specific
-* [ ]  80%: Endpoint, rename folder
+* [*] 100%: Endpoint, rename folder (shared folders included)
 * [ ]   0%: Endpoint to move folders
 * [ ]   0%: Endpoint to subscribe/unsubscribe to folders
 * [*] 100%: Kind of folder: Inbox, draft, sent, junk, trash, template, planned, normal
 * [*] 100%: Create or remove folder or subfolders (except special folder)
-* [ ]  50%: Modify folder (not implemented)
+* [*] 100%: Modify folder (rename, set type Sent/Drafts/Junk/Trash/Templates)
 ** [*] 100%: Share a folder with rights (rework the names of the rights)
 * [*] 100%: Expunge (=remove all mails flagged as deleted from the folder) a folder
-* [*] 100%: Purge (=delete all mail older than X) a folder
-* [ ]  20%: Mark all mails in a folder as read
+* [ ]  80%: Purge (=delete all mail older than X) a folder (admin settings not checked by the backend)
+* [*] 100%: Mark all mails in a folder as read
 
 * [*] 100%: Search in a folder
-* [ ]  30%: sort mails in a folder
-** [ ]   0%: sort by subject
-** [ ]   0%: sort by from
-** [ ]   0%: sort by date
-** [ ]   0%: sort by size
-** [ ]   0%: sort by order received
+* [*] 100%: sort mails in a folder (IMAP SORT, when the server supports it)
+** [*] 100%: sort by subject
+** [*] 100%: sort by from
+** [*] 100%: sort by date
+** [*] 100%: sort by size
+** [*] 100%: sort by order received
 * [*] 100%: filter mails in a folder
 ** [*] 100%: show only unread messages
 ** [*] 100%: show only important messages
-** [ ] 100%: show only messages with tag X
-* [ ]   0%: export a folder
-* [ ]   0%: empty Trash/Junk folder
+** [*] 100%: show only messages with tag X
+** [*] 100%: show only messages with attachments
+* [ ]   0%: export a folder (endpoint exists but returns not implemented)
+* [*] 100%: empty Trash/Junk folder (synchronous only)
 * [ ]   0%: import .eml if allowed by Admin (or DEBUG mode?)
+* [*] 100%: Create special folders if missing
 
 '''
 
 **Action on several mails**
 
-* [*]   0%: delete
-* [*]   0%: mark as read/unread
-* [*]   0%: mark as spam/ham
-* [*]   0%: mark as important
-* [*]   0%: move
-* [*]   0%: copy
-* [ ]   0%: download
+* [*] 100%: delete
+* [*] 100%: mark as read/unread
+* [*] 100%: mark as spam/ham
+* [*] 100%: mark as important
+* [*] 100%: move
+* [*] 100%: copy
+* [*] 100%: download (.zip of .eml)
 * [ ]   0%: forward (forward all mails as .eml attachments)
 
 ==== UI
@@ -560,10 +587,19 @@ The only example for now is whether the UI will do the login in two steps (first
 * [*] 100%: mark as read
 * [*] 100%: purge
 * [*] 100%: expunge with warning
-* [*] 100%: move to
+* [ ]  20%: move to (dialog exists but disabled; no backend endpoint)
 * [*] 100%: delete 
 * [*] 100%: share folders
-* [*] 100%: export a folder
+* [ ]   0%: export a folder (menu entry disabled; not implemented in the backend)
+* [*] 100%: create folder / subfolder
+* [*] 100%: empty Trash/Junk folder
+* [*] 100%: set a folder as Sent/Drafts/Junk/Trash/Templates
+* [*] 100%: drag and drop mails onto a folder
+* [ ]   0%: subscribe/unsubscribe to folders
+* [ ]  50%: sort mails (by date and size; subject and from not offered)
+* [*] 100%: quick filters: unread, flagged, attachments, labels
+* [*] 100%: advanced search (subject, from, to, body, dates, size, attachments, folders)
+* [*] 100%: list layouts (full / split / classic) and row density
 
 
 '''
@@ -578,7 +614,8 @@ The only example for now is whether the UI will do the login in two steps (first
 * [*] 100%: mark as important
 * [*] 100%: move
 * [*] 100%: copy
-* [ ]   0%: download
+* [*] 100%: add/remove labels
+* [*] 100%: download (.zip of .eml)
 * [ ]   0%: forward (forward all mails as .eml attachments)
 
 
@@ -594,25 +631,27 @@ The only example for now is whether the UI will do the login in two steps (first
 * [*] 100%: copy a mail to another folder
 * [*] 100%: download a mail
 * [*] 100%: flag a mail as spam
-* [ ]  80%: flag a mail as ham
+* [*] 100%: flag a mail as ham
 * [*] 100%: See the raw message (.eml)
-* [*] 100%: delete a mail
+* [*] 100%: report a mail as illegal / phishing
+* [*] 100%: inline CID images
+* [*] 100%: delete behaviour per user (move to Trash, flag only, expunge)
 
 '''
 
 [.line-through]#* [ ]   0%: Preview an attachment
 * [*] 100%: Download an attachment
-* [ ]   0%: Check public key validity
-* [ ]   0%: Store public key of sender
-* [ ]   0%: Check the signature (hash) of a mail
-* [ ]   0%: Decrypt encrypted mail
+* [*] 100%: Check public key validity
+* [*] 100%: Store public key of sender
+* [*] 100%: Check the signature (hash) of a mail
+* [*] 100%: Decrypt encrypted mail
 * [ ]   0%: Decode TNEF attachment (Microsoft-style attachment)
 
 '''
 
-* [*]   0%: Endpoint to accept an invitation
-* [*]   0%: Endpoint to decline an invitation
-* [ ]   0%: Endpoint to delegate an invitation
+* [*] 100%: Endpoint to accept an invitation (iMIP processed when the mail is opened)
+* [*] 100%: Endpoint to decline an invitation
+* [ ]  20%: Endpoint to delegate an invitation (status accepted, no delegate address)
 * [ ]   0%: Endpoint to add contact from mail
 
 
@@ -628,6 +667,17 @@ The only example for now is whether the UI will do the login in two steps (first
 * [*] 100%: move
 * [*] 100%: copy
 * [*] 100%: download
+
+'''
+
+* [*] 100%: download an attachment
+* [*] 100%: report spam / not spam, phishing, illegal
+* [*] 100%: block external images with a "show images" button
+* [*] 100%: one-click unsubscribe (List-Unsubscribe)
+* [*] 100%: previous / next mail navigation
+* [*] 100%: create a task from a mail
+* [ ]  20%: live new-mail notification (mock only, no server route)
+* [*] 100%: signature status, decryption, import of an attached PGP key
 
 '''
 
@@ -693,11 +743,11 @@ state that makes the link between the "mail in progress" and the mail currently 
 '''
 
 * [*] 100%: Endpoint edit
-* [*] 100%: Endpoint reply/forward
+* [ ]  60%: Endpoint reply (In-Reply-To/References); no forward endpoint
 
 '''
 
-* [*] 100%: Send an HTML mail (multipart/alternative with text/plain and text/html) -> Currently only sends text/plain
+* [ ]  90%: Send an HTML mail (multipart/alternative with text/plain and text/html) (the text/plain part holds the raw HTML)
 * [*] 100%: Send a text mail (only text/plain)
 
 '''
@@ -709,13 +759,17 @@ state that makes the link between the "mail in progress" and the mail currently 
 '''
 
 * [*] 100%: Client SMTP with plain socket
-* [ ]  80%: Client SMTP with explicit TLS (startTLS): *Not Tested*
-* [ ]  80%: Client SMTP with implicit TLS (SSL/TLS): *Not Tested*
+* [ ]  90%: Client SMTP with explicit TLS (startTLS): unit tests with a mocked server, not tested on a real one
+* [ ]  90%: Client SMTP with implicit TLS (SSL/TLS): unit tests with a mocked server, not tested on a real one
 * [*] 100%: Client SMTP with no auth
-* [ ]  80%: Client SMTP with auth PLAIN (startTLS): *Not Tested*
-* [ ]  80%: Client SMTP with auth XOAUTH2 (startTLS): *Not Tested*
-* [ ]  80%: Client SMTP with auth OAUTHBEARER (startTLS): *Not Tested*
+* [ ]  90%: Client SMTP with auth PLAIN (startTLS): unit tests with a mocked server, not tested on a real one
+* [ ]  90%: Client SMTP with auth XOAUTH2 (startTLS): unit tests with a mocked server, not tested on a real one
+* [ ]  90%: Client SMTP with auth OAUTHBEARER (startTLS): unit tests with a mocked server, not tested on a real one
 * [*] 100%: Client SMTP send mail with error catching and returning
+* [*] 100%: Send through local sendmail instead of SMTP
+* [*] 100%: IMAP/SMTP timeouts (SOGO_D_IMAP_TIMEOUT, SOGO_D_SMTP_TIMEOUT)
+* [ ]   0%: Set \Answered / $Forwarded on the original mail
+* [*] 100%: Sign and/or encrypt an outgoing mail (S/MIME, OpenPGP)
 
 
 ==== UI
@@ -759,14 +813,16 @@ state that makes the link between the "mail in progress" and the mail currently 
 * [*] 100%: Can switch between HTML and plain text
 * [ ]   0%: Can choose delegation (not done in backend)
 * [ ]   0%: Can choose alias (not done in backend)
-* [*] 100%: Autocompletion on to, cc, bcc (not done in backend)
+* [*] 100%: Autocompletion on to, cc, bcc
 
 '''
 
-* [*] 100% send a mail (missing priority, is_html, reply-to)
-* [*] 100% Edit a message (missing return_receipt, priority)
-* [ ]  80% Reply to a message (missing RE: and reply-to)
-* [ ]  80% Forward a message (missing FWD:)
+* [*] 100%: send a mail
+* [*] 100%: Edit a message
+* [*] 100%: Reply / reply all
+* [ ]  70%: Forward a message (no Fwd: prefix, original attachments not forwarded)
+* [*] 100%: sign and encrypt options, automatic encryption when all recipients have a key
+* [ ]  80%: offline outbox: queue mails while offline, send on reconnect
 
 '''
 
@@ -786,13 +842,15 @@ As of now, only the Sieve protocol is managed.
 * [*] 100%: Allow admin to enable or disable vacation
 * [*] 100%: Allow admin to enable or disable auto-forward
 * [*] 100%: Allow admin to enable or disable notification
+* [*] 100%: Admin Sieve header and footer scripts merged in every user script
+* [*] 100%: Admin vacation templates proposed to users
+* [*] 100%: Per-user Sieve server (US_SIEVE_HOST_FIELDNAME)
 
 '''
 
 **Filters**
 
 * [*] 100%: Can have several filters
-* [*] 100%: Can prioritize the filters (set the order of execution)
 * [*] 100%: Can prioritize the filters (set the order of execution)
 * [*] 100%: can create/delete a filter
 * [*] 100%: Can enable/disable a filter (without it being lost in the database)
@@ -841,7 +899,7 @@ But SOGo 6 does not manage `if (condition) action1 else action2`, so it will alw
 **Vacation**
 
 * [*] 100%: Admin can allow or disallow Vacation message
-* [*]  90%: User can enable or disable a vacation message (NOT TESTED)
+* [*] 100%: User can enable or disable a vacation message
 * [ ]   0%: User can set different vacation messages based on condition (if sent to intern@example.org this one, if extern@example.org this other one)
 * [*] 100%: User can set a custom subject
 * [ ]   0%: User can use placeholder \{subject\} in their custom subject
@@ -863,7 +921,7 @@ But SOGo 6 does not manage `if (condition) action1 else action2`, so it will alw
 * [*] 100%: Admin can allow or disallow Forward
 * [*] 100%: User can enable or disable Forward
 * [*] 100%: User can set several addresses to forward to
-* [ ]  10%: Admin can set rules for whitelisting/blacklisting (parameters exist but are not used)
+* [*] 100%: Admin can set rules for whitelisting/blacklisting (also checked on redirect filter actions)
 * [*] 100%: User can choose to keep a copy of the mail
 * [*] 100%: User can choose to put the forward at the top priority
 
@@ -872,7 +930,7 @@ But SOGo 6 does not manage `if (condition) action1 else action2`, so it will alw
 * [*] 100%: Admin can allow or disallow Notification
 * [*] 100%: User can enable or disable Notification
 * [*] 100%: User can set several addresses to notify
-* [ ]  10%: Admin can set rules for whitelisting/blacklisting (parameters exist but are not used)
+* [*] 100%: Admin can set rules for whitelisting/blacklisting
 * [*] 100%: User can set the notification message
 * [ ]   0%: User can choose to put the notification at the top priority
 
@@ -913,11 +971,11 @@ But SOGo 6 does not manage `if (condition) action1 else action2`, so it will alw
 * [*] 100%: Action: keep (mail is kept)
 
 
-* [ ]  90%: Action: move to a folder, with option to create it if it does not exist (only one folder for now)
-* [ ]  80%: Action: redirect to one or several addresses (only one for now)
-* [ ]  90%: Action: Copy to a folder (only one for now)
-* [ ]   0%: Action: Mark the mail as (add flag)
-* [*]   0%: Action: Reject with a message
+* [*] 100%: Action: move to a folder, with option to create it if it does not exist (only one folder for now)
+* [*] 100%: Action: redirect to one or several addresses (only one for now)
+* [*] 100%: Action: Copy to a folder (only one for now)
+* [*] 100%: Action: Mark the mail as (add flag)
+* [*] 100%: Action: Reject with a message
 
 '''
 
@@ -929,8 +987,8 @@ But SOGo 6 does not manage `if (condition) action1 else action2`, so it will alw
 * [*] 100%: User can set a custom subject
 * [*] 100%: User can use placeholder $\{subject\} in their custom subject
 * [*] 100%: User can set a message
-* [*]   0%: User can set the delay in days between two responses [0 == always, only allowed by admin]
-* [ ]   0%: User can set the priority of vacation compared to their filters (do first or not)
+* [*] 100%: User can set the delay in days between two responses [0 == always, only allowed by admin]
+* [*] 100%: User can set the priority of vacation compared to their filters (do first or not)
 * [ ]   0%: User can choose to discard all mails while in vacation (will not do)
 * [ ]  80%: User can choose a start datetime (only date for now)
 * [ ]  80%: User can choose an end datetime (only date for now)
@@ -947,7 +1005,13 @@ But SOGo 6 does not manage `if (condition) action1 else action2`, so it will alw
 * [*] 100%: User can set several addresses to forward to
 * [ ]  10%: Admin can set rules for whitelisting/blacklisting (parameters exist)
 * [*] 100%: User can choose to keep a copy of the mail
-* [ ]   0%: User can choose to put the forward at the top priority
+* [*] 100%: User can choose to put the forward at the top priority
+
+**Notification**
+
+* [*] 100%: User can enable or disable Notification
+* [*] 100%: User can set several addresses to notify
+* [*] 100%: User can set the notification message
 
 
 === Calendar
@@ -958,7 +1022,7 @@ But SOGo 6 does not manage `if (condition) action1 else action2`, so it will alw
 * [*] 100%: Create a calendar
 * [*] 100%: Delete a calendar (except personal)
 * [*] 100%: modify a calendar
-** [*] 100%: show/unshow calendars (state not stored in database)
+** [*] 100%: show/unshow calendars (state stored in user preferences)
 ** [*] 100%: Name
 ** [*] 100%: color
 ** [*] 100%: description
@@ -970,14 +1034,19 @@ But SOGo 6 does not manage `if (condition) action1 else action2`, so it will alw
 * [*] 100%: Create a SOGo-token for public share (read only)
 * [*] 100%: Delete the SOGo-token for public share (read only)
 * [*] 100%: Add an external .ics calendar
-** [ ]   0%: auto-sync settings
+** [*] 100%: auto-sync settings (every 5 min to 24 h, done by the agent)
 ** [*] 100%: Name
 ** [*] 100%: Color
 ** [*] 100%: manual sync
-* [ ]   70%: export its calendar (rework because not robust)
-* [ ]   0%: subscribe to another SOGo user's calendar
+* [*] 100%: export its calendar (agent job, can be disabled per domain)
+* [*] 100%: subscribe to another SOGo user's calendar
 * [ ]   0%: subscribe to an external calendar (CalDAV)
-* [ ]  80%: generate public link (doesn't work??)
+* [*] 100%: generate public link (.ics feed, can be disabled with SOGO_D_CALENDAR_PUBLIC_LINK_ENABLED)
+* [*] 100%: import an .ics file into a calendar
+* [*] 100%: free/busy query for one or several users
+* [*] 100%: list due reminders (popup)
+* [*] 100%: email reminders sent by the agent
+* [*] 100%: built-in categories by default
 
 '''
 
@@ -997,7 +1066,7 @@ Events
 ** [*] 100%: visibility (public, confidential, private)
 ** [*] 100%: status
 ** [*] 100%: priority
-** [ ]  90%: show as busy (bug with value not busy/free)
+** [*] 100%: show as (busy, free, tentative, out of office; TRANSP and Microsoft busy status in ICS)
 ** [*] 100%: URL
 ** [*] 100%: categories
 ** [*] 100%: None, one or several attendees
@@ -1019,6 +1088,9 @@ Events
 * [ ]   0%: Endpoint to create a video link of type X (Jitsi, ...)
 * [ ]   0%: copy event to another calendar
 * [ ]   0%: move event to another calendar
+* [*] 100%: set own attendance (accepted, declined, tentative, delegated)
+* [*] 100%: send iMIP invitations (REQUEST / CANCEL) on event create, update and delete
+* [*] 100%: process received iMIP when the mail is opened
 
 '''
 
@@ -1039,12 +1111,13 @@ Events
 ** [*] 100%: categories
 ** [*] 100%: priority
 ** [*] 100%: percent complete
+** [*] 100%: reminders, recurrence rules, attendees, attachments
 * [*] 100%: modify a task
 * [*] 100%: remove a task
 * [ ]   0%: see task raw source
 * [ ]   0%: copy task to another calendar
 * [ ]   0%: move task to another calendar
-* [ ]   0%: Assign the task to someone else
+* [ ]  10%: Assign the task to someone else (attendees stored, no invitation sent)
 
 '''
 
@@ -1064,24 +1137,27 @@ Journals are dated notes. New feature of SOGo 6.
 **Calendars**
 
 * [*] 100%: list calendars
-** [*] 90%: show/unshow calendars
+** [*] 100%: show/unshow calendars (saved in preferences)
 * [*] 100%: Create a calendar (name, color, description)
 * [ ]  80%: modify a calendar
 ** [*] 100%: Name
 ** [*] 100%: color
 ** [*] 100%: description
 ** [ ]   0%: Timezone
-** [ ]   0%: Default event duration
-** [ ]   0%: Default reminder duration
+** [ ]   0%: Default event duration (field shown but not saved)
+** [ ]   0%: Default reminder duration (fields shown but not saved)
 ** [ ]   0%: Set as default
 * [*] 100%: delete calendars except personal
-* [ ]   0%: share a calendar with rights
+* [*] 100%: share a calendar with rights
 * [*] 100%: add an external calendar (.ics)
 ** [*] 100%: auto-sync settings
 ** [*] 100%: Name
 ** [*] 100%: Color
 ** [*] 100%: manual sync
-* [ ]   0%: export its calendar (rework because not robust)
+* [*] 100%: export a calendar (.ics)
+* [*] 100%: import an .ics file into a calendar
+* [*] 100%: public link (enable / revoke)
+* [*] 100%: subscribe to / unsubscribe from a calendar shared by another user
 
 '''
 
@@ -1094,14 +1170,17 @@ Journals are dated notes. New feature of SOGo 6.
 ** [*] 100% shortcut to view today
 * [*] 100%: view by week
 * [*] 100%: view by month
-* [ ]   0%: view by day, separated by calendar
+* [*] 100%: view by day, separated by calendar
+* [*] 100%: search events
+* [*] 100%: drag and drop / resize an event (in the view by calendar, dropping into another column moves it)
+* [*] 100%: mobile day / week / month views
 * [ ] 20% schedule (list events)
-** [ ]   0%: choose the timespan of events (next month, last month, next 14 days...) (NOT IMPLEMENTED, shows all events)
+** [ ]   0%: choose the timespan of events (lists events from the selected day, max 100)
 ** [ ]   0%: sort events
 *** [ ]   0%: by title
 *** [ ]   0%: by location
 *** [ ]   0%: by calendar
-*** [ ]   0%: by start date
+*** [ ]  50%: by start date (fixed ascending order)
 *** [ ]   0%: by end date
 *** [ ]   0%: ascending or descending
 
@@ -1111,7 +1190,7 @@ Journals are dated notes. New feature of SOGo 6.
 **Events**
 
 * [*] 100%: create event
-** [ ]  80%: choose calendar where to create (missing default value for this one)
+** [ ]  80%: choose calendar where to create (defaults to the personal calendar; user setting SOGO_U_CALENDAR_DEFAULT not applied)
 ** [*] 100%: title
 ** [*] 100% start time, end time
 ** [*] 100% timezone for both
@@ -1119,7 +1198,7 @@ Journals are dated notes. New feature of SOGo 6.
 ** [ ]  80%: description (plain text)
 ** [ ]  90%: location
 ** [*] 100%: Visibility
-** [ ]  60%: show as busy or free
+** [*] 100%: show as (busy, free, tentative, out of office)
 ** [*] 100%: Status of event
 ** [*] 100%: URL (only one can be done)
 ** [ ]  60%: Repeat (missing settings from SOGo 5)
@@ -1130,11 +1209,14 @@ Journals are dated notes. New feature of SOGo 6.
 *** [*] 100%: Popup
 *** [ ]   0%: Windows Microsoft notification
 *** [*] 100%: Mail
-** [*]  80%: category
+** [ ]  80%: category (free text; the user's categories are not offered)
 * [*] 100%: modify an event
-** [ ] 70%: modification: recurrence (some cases missing, can only modify all events)
+** [*] 100%: modification: recurrence (this one / this and following / all)
 * [*] 100%: delete an event
-** [ ] 70%: delete: recurrence (some cases missing, can only modify all events)
+** [*] 100%: delete: recurrence (this one / this and following / all)
+* [*] 100%: move an event to another calendar
+* [*] 100%: answer an invitation (accept / decline / tentative)
+* [*] 100%: popup reminders while the app is open
 
 '''
 
@@ -1153,18 +1235,30 @@ Journals are dated notes. New feature of SOGo 6.
 * [*] 100%: modify a task
 * [*] 100%: complete a task
 * [*] 100%: delete a task
+* [*] 100%: labels (categories)
+* [ ]  50%: reminder (one popup reminder, only with a due date)
+* [*] 100%: subtasks
+* [*] 100%: quick add
+* [*] 100%: create a task from a mail
+* [*] 100%: multi-select: complete / reopen / delete
 
 '''
 
 **Tasks View**
 
-* [ ]  80%: View all tasks (missing pagination)
-** [ ]   0%: View all tasks without due date
-** [ ]   0%: View all tasks not completed
+* [ ]  99%: View all tasks (no pagination, the whole list is loaded)
+** [ ]  50%: View all tasks without due date ("No date" group when grouping by due date)
+** [*] 100%: View all tasks not completed
 * [ ]  99%: View all tasks due for today (missing pagination)
 * [ ]  99%: View all tasks due today or later (missing pagination)
 * [ ]  99%: View all tasks overdue (missing pagination)
 * [ ]  99%: View all tasks completed (missing pagination)
+* [*] 100%: View in-progress and cancelled tasks
+* [*] 100%: list view and board view (one column per status)
+* [*] 100%: detail panel with inline editing
+* [*] 100%: sort (due, priority, title, created) and group (date, priority, calendar, none)
+* [*] 100%: search tasks
+* [*] 100%: keyboard shortcuts
 
 === Contacts
 
@@ -1177,12 +1271,14 @@ Journals are dated notes. New feature of SOGo 6.
 * [*] 100%: Delete an AddressBook (except personal)
 * [*] 100%: modify an AddressBook (name)
 * [*] 100%: share an AddressBook with rights
-* [ ] 50%: import AddressBook (agent missworks)
-* [ ] 50%: export its AddressBook (agent missworks)
-* [ ]   0%: subscribe to another SOGo user's AddressBook
+* [*] 100%: import AddressBook (new book, or contacts / lists into an existing book)
+* [*] 100%: export its AddressBook (vCard, LDIF or JSON)
+* [*] 100%: subscribe to another SOGo user's AddressBook
 * [ ]   0%: subscribe to an external AddressBook (CardDAV)
 * [*] 100%: search
-* [ ]   0%: set a Collected AddressBook (automatically set unknown sender or recipient, for autocompletion later)
+* [ ]   5%: set a Collected AddressBook (automatically set unknown sender or recipient, for autocompletion later) (settings exist, not used)
+* [*] 100%: recipient autocompletion (contacts, lists, global address book)
+* [*] 100%: built-in categories by default
 
 '''
 
@@ -1193,12 +1289,13 @@ Journals are dated notes. New feature of SOGo 6.
 * [*] 100%: create contact
 * [*] 100%: modify a contact
 * [*] 100%: delete a contact
+* [*] 100%: export a single contact or list (vCard, LDIF or JSON)
 
 '''
 
 **List**
 
-* [*] 100%: list all lists
+* [ ]   0%: list all lists (across AddressBooks)
 * [*] 100%: list all lists for an AddressBook
 * [*] 100%: create a list
 * [*] 100%: modify a list
@@ -1212,23 +1309,24 @@ Journals are dated notes. New feature of SOGo 6.
 * [*] 100%: list AddressBooks
 * [*] 100%: Create an AddressBook
 * [*] 100%: Delete an AddressBook (except personal)
-* [*]   0%: modify an AddressBook
-* [*]   0%: share an AddressBook with rights
+* [*] 100%: modify an AddressBook
+* [*] 100%: share an AddressBook with rights
 * [*] 100%: import contacts into an AddressBook
 ** [*] 100%: format JSON (meaning SOGo 6 format)
 ** [*] 100%: format vCard 3
 ** [*] 100%: format vCard 4
 ** [*] 100%: format ldif
-* [ ]  10%: export its AddressBook
+* [*] 100%: export its AddressBook
 ** [*] 100%: format JSON (meaning SOGo 6 format)
 ** [*] 100%: format vCard 3
 ** [*] 100%: format vCard 4
 ** [*] 100%: format ldif
-* [ ]   0%: subscribe to another SOGo user's AddressBook
+* [*] 100%: subscribe to another SOGo user's AddressBook
 * [ ]   0%: subscribe to an external AddressBook (CardDAV)
 * [*] 100%: search
 * [*] 100%: filter
-* [ ]   0%: sort
+* [*] 100%: sort (name, organization, created, updated; ascending or descending)
+* [*] 100%: global address books in the sidebar
 
 '''
 
@@ -1236,9 +1334,12 @@ Journals are dated notes. New feature of SOGo 6.
 
 * [*] 100%: list all contacts (across AddressBooks) or a specific one
 * [*] 100%: list all contacts of an AddressBook or a specific one
-* [ ]  50%: create (UI must be redone, simplified view with button for "advanced")
+* [*] 100%: create (simplified form with a "more details" section)
 * [*] 100%: modify
 * [*] 100%: remove a contact
+* [*] 100%: contact photo (upload / remove)
+* [*] 100%: select several contacts and delete them
+* [*] 100%: save a mail recipient as a contact
 * [*] 100%: button to write an email to the contact
 * [ ]   0%: button to search any data (emails, events) related to this contact
 * [*] 100%: export a contact
@@ -1246,7 +1347,7 @@ Journals are dated notes. New feature of SOGo 6.
 
 **List**
 
-* [ ] 20%: Create a list of contacts (no button for it, contact must exist first, no GAB)
+* [ ]  80%: Create a list of contacts (members come from the AddressBook, no GAB)
 * [*] 100%: button to write an email to members of the list
 * [ ]   0%: button to search any data (emails, events) related to this list
 * [*] 100%: export a list
@@ -1258,12 +1359,14 @@ Journals are dated notes. New feature of SOGo 6.
 
 * [*] 100%: Create default preferences the first time a user logs in
 * [*] 100%: Update preferences
+* [*] 100%: Store show/hide state of calendars and AddressBooks
 
 ==== UI
 
 * [*] 100%: Update preferences
-* [ ]  10%: Apply user preferences to the UI
-** [ ]   0%: Make a list of what they affect
+* [ ]  30%: Apply user preferences to the UI (applied: language, first module, profile picture, compose format, signatures, mail labels; not applied: timezone, date/time formats, calendar settings, default calendar)
+** [*] 100%: Make a list of what they affect
+* [*] 100%: settings navigation in two levels, with search
 
 === Sync with other apps
 
@@ -1275,31 +1378,34 @@ Journals are dated notes. New feature of SOGo 6.
 
 ==== Backend
 
-* [*] 80%: Basic auth method (username + password)
+* [ ]  80%: Basic auth method (username + password) (one admin from process settings, plain-text password)
 * [ ]  0%: API token
 * [ ]  0%: Elevate users to admin
 * [ ]  0%: Make SuperAdmin (meaning can act on user API to do things (create folder, set ACL...))
+* [*] 100%: Reset a user's MFA
 
 '''
 
 Config
 
 * [*] 100%: System settings (settings that affect the whole of SOGo)
-* [ ] 80%: Domain settings (settings that affect a specific user's domain with a default value)
-* [ ]   0%: Rule settings (settings that affect several domains)
-* [ ]   0%: Visibility settings (settings that say who can see whom in autocompletion)
+* [*] 100%: Domain settings (settings that affect a specific user's domain with a default value)
+* [ ]  10%: Rule settings (settings that affect several domains) (table exists, endpoints disabled)
+* [*] 100%: Visibility settings (settings that say who can see whom in autocompletion) (in the user source settings: US_UNIT_FIELD, US_DOMAIN_PARTITION, US_DOMAIN_VISIBLE / NOT_VISIBLE, US_HIDDEN_USER)
+* [*] 100%: Default user settings, system-wide and per domain
+* [*] 100%: Dynamic form describing all settings (for the admin UI)
 
 '''
 
 Tools
 
 * [*] 100%: List all user session activity (Redis memory leak)
-* [ ]  80%: revoke a user session
-* [ ]  80%: revoke all user sessions older than X
+* [*] 100%: revoke a user session
+* [*] 100%: revoke all user sessions older than X
 
 //-
 
-* [ ]   0%: Clean deleted events and contacts (they are soft deleted by user)
+* [ ]  40%: Clean deleted events and contacts (they are soft deleted by user) (module functions exist, no endpoint or job yet)
 * [ ]   0%: Remove user (all info from database, not the user source)
 * [ ]   0%: rename user (in database, not user source)
 * [ ]   0%: Update secret (for passwords, certificates...) (cannot be an endpoint but a script)
@@ -1314,6 +1420,9 @@ Jobs (Asynchronous Tasks)
 
 * [ ]   0%: List all jobs
 * [ ]   0%: Revoke one or several Jobs
+* [*] 100%: User endpoints to follow, cancel and fetch the result of their own jobs
+* [*] 100%: Periodic jobs: external calendar sync, email reminders, cleanup of old job files
+* [*] 100%: Recover unfinished jobs when the agent restarts
 
 '''
 
@@ -1323,8 +1432,15 @@ Debug
 
 ==== UI
 
-* [ ]  10%: separated UI from the webmail
+* [ ]  80%: separated UI from the webmail (same app, admin reached by hostname)
 * [ ]   0%: UI for login
-* [ ]  80%: UI for system and default domain settings (not tested)
-* [ ]  40%: translation (admin settings are dynamic, UI doesn't know them beforehand and only receives a 'key' that must be translated)
-* [ ]  80%: UI for user sessions
+* [ ]  60%: UI for system and domain settings
+** [*] 100%: default domain
+** [*] 100%: custom domains (list, add, edit, delete)
+** [ ]   0%: system settings (no page yet)
+** [ ]   0%: default user settings
+* [ ]  50%: translation (English labels for most domain settings, none for system settings, no French)
+* [*] 100%: UI for user sessions (list, revoke selected, revoke inactive)
+* [ ]   0%: reset a user's MFA
+* [ ]   0%: rules page (backend endpoints disabled)
+* [ ]   0%: theme page
