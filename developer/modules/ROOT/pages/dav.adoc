@@ -417,7 +417,7 @@ Unexpected exceptions are not caught by the dispatcher: Flask logs them and answ
 
 == Running
 
-Development, on the Werkzeug server (port 5001 by default), without reverse proxy, Basic authentication accepted over plain HTTP:
+Development, on the Werkzeug server (port 5001 by default), without reverse proxy, Basic authentication accepted over plain HTTP. It takes the scheme of `X-Forwarded-Proto`, as gunicorn does behind the reverse proxy: a local relay terminating TLS for a client keeps the https scheme of the URLs the server writes, as the `ATTACH` of the files of an event:
 
 [source,bash]
 ----

@@ -8,7 +8,12 @@ SOGo 6 configures the clients of the users at once (mail, calendars, contacts):
 * *Any other client*: the parameters to type, shown by the webmail.
 * *Thunderbird, K-9, Evolution, KMail*: they find the mail servers from the address of the user (Mozilla autoconfig),
   and Thunderbird finds the calendars and address books through the well-known URIs of the domain of the address.
-* *Outlook, eM Client*: they find the mail servers from the address (Autodiscover).
+* *Outlook, eM Client*: they find the mail servers from the address (Autodiscover). The account wizard of Outlook for
+  Microsoft 365 applies only an Exchange answer: it may ask the Autodiscover of the domain, but then opens its advanced
+  setup.
+  The classic wizard applies the IMAP and SMTP servers of SOGo; it is enabled per user by the registry value
+  `HKCU\Software\Microsoft\Office\16.0\Outlook\Setup\DisableOffice365SimplifiedAccountCreation` set to 1 (a DWORD,
+  deployable by group policy), read when Outlook starts.
 
 No configuration holds a password: the user types it once in the client. A domain whose users sign in through an
 identity provider (`SOGO_D_AUTH_TYPE` other than `plain`) gets nothing: its users have no password to type.
