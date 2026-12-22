@@ -4,7 +4,7 @@ SOGo 6 writes its logs to the standard output. By default, only warnings and err
 
 When something goes wrong, you can make SOGo 6 more verbose without restarting it:
 
-* raise the level of one part of SOGo (IMAP, SQL, LDAP...) for everyone;
+* raise the level of one part of SOGo (IMAP, SQL, LDAP...) for everyone, for a limited time;
 * or *trace* one user: only the requests of this user get more logs, for a limited time.
 
 == Where are the logs
@@ -49,9 +49,9 @@ Each part of SOGo 6 has its own logger. Its short name is used in the debug sett
 |general |sogolog |Startup and everything not covered by another logger
 |api |sogolog.api |Requests received by the API
 |auth |sogolog.auth |Authentication: sessions, OpenID, MFA vouchers
-|mfa |sogolog.mfa |MFA events (audit). Never logs a code, a secret or a password
-|sql |sogolog.sql |Queries to the SOGo database. *Very verbose* at `INFO` or `DEBUG`
-|cache |sogolog.cache |Redis
+|mfa |sogolog.mfa |MFA errors and debug. The MFA events are in the audit log (see <<_audit_log>>)
+|sql |sogolog.sql |Queries to the SOGo database, with their values and the rows returned. *Very verbose* at `INFO` or `DEBUG`
+|cache |sogolog.cache |Redis, with the values read and written (user sessions included)
 |ldap |sogolog.ldap |LDAP user sources
 |imap |sogolog.imap |IMAP client (commands to your mail server)
 |sieve |sogolog.sieve |Sieve client and mail filters
@@ -73,7 +73,7 @@ A logger writes the lines of its level and above.
 The debug settings are stored in the database, apart from the system settings. They are changed with these endpoints,
 with administrator privileges:
 
-* GET `/api/admin/v1/config/debug`: current levels and traces.
+* GET `/api/admin/v1/config/debug`: levels and traces in force (ended ones are not shown).
 * PATCH `/api/admin/v1/config/debug`: change them. The body is a JSON merge patch under `settings`: only the values you
   send are changed, `null` removes a trace.
 
@@ -86,19 +86,41 @@ The request that reads the new settings applies them after its first SQL query: 
 the previous levels.
 ====
 
-Each change is written in the logs at `WARNING` by the `general` logger, with the administrator who did it
-(so it is hidden only if you set `general` to `ERROR` or `CRITICAL`):
+Debug settings always end: levels below `WARNING` and traces have an expiry date, 24 hours after they are set by
+default, at most `SOGO_P_DEBUG_MAX_HOURS` (process setting, 7 days by default, see
+xref:2_1_process_settings.adoc#_debug[Debug process settings]). A date in the past or beyond this maximum is refused.
+
+[[_audit_log]]
+=== Audit log
+
+Each change of the debug settings is written by the `sogolog.audit` logger, with the administrator who did it and the
+values in force after the change (expiry dates and reasons included):
 
 ----
-[WARNING][sogolog][uid=- domain=-][...]: Debug settings changed by admin admin: {'DEBUG_TRACES': {'jdoe@sogo.nu': {}}}
+[INFO][sogolog.audit][uid=admin:admin domain=-][...]: event=debug_settings_changed admin=admin changes={'DEBUG_TRACES': {'jdoe@sogo.nu': {...}}}
 ----
+
+The audit logger also writes the MFA events (`event=enrollment_confirmed`, `event=login_success`...). It is not a debug
+setting: it always writes at `INFO` and above, and cannot be lowered with the endpoints above.
+
+The lines written during a request of the administration API show `uid=admin:<administrator>`.
 
 == More logs for everyone
 
 The level of each logger is set by `SOGO_DBG_LOG_<SHORT NAME>` in `DEBUG_LOG_LEVELS`, e.g. `SOGO_DBG_LOG_IMAP`.
 The value is one of the levels above, case does not matter. Default `WARNING`.
 
-Example: all IMAP commands of all users.
+Levels below `WARNING` (`INFO`, `DEBUG`) last until `SOGO_DBG_LOG_EXPIRES_AT`, then go back to `WARNING` by themselves.
+This date is for all the levels together:
+
+* each change of a level without `SOGO_DBG_LOG_EXPIRES_AT` sets it to 24 hours later (or `SOGO_P_DEBUG_MAX_HOURS` if
+  lower);
+* send `SOGO_DBG_LOG_EXPIRES_AT` (ISO 8601 with a time zone) to choose another date;
+* send `"SOGO_DBG_LOG_EXPIRES_AT": null` to end all levels below `WARNING` now.
+
+`ERROR` and `CRITICAL` never expire.
+
+Example: all IMAP commands of all users, for 24 hours.
 
 [source,json]
 ----
@@ -140,7 +162,10 @@ Traces are in `DEBUG_TRACES`, one per user, keyed by the *uid* of the user. Each
 `SOGO_DBG_TRACE_LOGGERS`:: List of short logger names to trace. Empty or missing: all loggers.
 `SOGO_DBG_TRACE_LEVEL`:: Level of these loggers for this user. Default `DEBUG`.
 `SOGO_DBG_TRACE_EXPIRES_AT`:: Date when the trace stops, ISO 8601 with a time zone (e.g. `2026-12-23T18:00:00+01:00`).
-Default: 24 hours after the trace is created.
+Default: 24 hours after the trace is created (or `SOGO_P_DEBUG_MAX_HOURS` if lower). At most `SOGO_P_DEBUG_MAX_HOURS`
+ahead.
+`SOGO_DBG_TRACE_REASON`:: Optional, why the user is traced (e.g. a support ticket number), at most 500 characters.
+Written in the audit log.
 `SOGO_DBG_TRACE_UID`:: Filled by SOGo with the key of the trace, you don't need to send it.
 
 Example: all the logs of jdoe@sogo.nu for 24 hours.
@@ -165,7 +190,8 @@ Example: IMAP and Sieve logs of jdoe@sogo.nu until a given date.
     "DEBUG_TRACES": {
       "jdoe@sogo.nu": {
         "SOGO_DBG_TRACE_LOGGERS": ["imap", "sieve"],
-        "SOGO_DBG_TRACE_EXPIRES_AT": "2026-12-23T18:00:00+01:00"
+        "SOGO_DBG_TRACE_EXPIRES_AT": "2026-12-23T18:00:00+01:00",
+        "SOGO_DBG_TRACE_REASON": "Missing mails, ticket 4521"
       }
     }
   }
@@ -202,20 +228,38 @@ the logs.
 The login request itself is not traced: the user is not known yet. Use the `auth` logger for everyone if the problem
 is at login.
 
+The protocol dumps of the libraries SOGo uses for IMAP, LDAP and SMTP are never written, whatever the levels or traces:
+they hold passwords and bypass the log format. The `imap`, `ldap` and `mailoutgoing` loggers write SOGo's own lines only.
+
 === The end of a trace
 
-A trace always ends: once its date is passed, SOGo stops using it, and removes it at the next change of the debug
-settings. To trace longer, send the trace again with a new date.
+A trace always ends: once its date is passed, SOGo stops using it and no longer shows it. To trace longer, send the
+trace again with a new date.
 
-[WARNING]
-====
-At `DEBUG`, logs can contain private data: mail subjects and addresses, contacts, events, SQL values... Only trace a
-user for the time needed, and treat these logs accordingly.
-====
+== Private data in the logs
+
+Below `WARNING`, the logs can contain the data of your users:
+
+* `sql`: the queries with their values and the rows returned: mails metadata, contacts, events, user preferences,
+  encrypted secrets and keys;
+* `cache`: the values stored in Redis, user sessions included;
+* `imap`, `sieve`, `mailserver`, `mailoutgoing`: mail subjects, addresses, folders, filters;
+* `calendar`, `contact`, `userprofile`: events, contacts, profiles.
+
+Passwords and MFA codes are never written on purpose.
+
+Before raising a level or tracing a user, check what your organisation allows (for example under the GDPR): why you
+collect these logs, who can read them, how long you keep them, and whether the user must be told. Then:
+
+* prefer a trace on the loggers you need to raising a level for everyone;
+* give a `SOGO_DBG_TRACE_REASON`, so the audit log says why;
+* keep the expiry date short, and end the trace or the levels once the problem is understood;
+* remember that your log collector keeps the lines after the trace ends: apply your own retention to them.
 
 == Known limits
 
 * The settings are for the whole SOGo 6, not per domain.
+* The uid of a trace is not checked: a wrong uid (or a different case) gives a trace that never applies, without error.
 * The lines of the agent may not show `uid=` and `domain=`: the agent formats its logs itself. Jobs do not know the
   domain of the user, so a traced job writes `domain=-`.
 * A database created before the debug settings existed needs the `settings_debug` column: recreate the database

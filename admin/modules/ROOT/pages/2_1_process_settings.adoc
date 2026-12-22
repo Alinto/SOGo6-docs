@@ -227,4 +227,8 @@ For alpha version, you can find such files in `scripts/init/`, `system_settings.
 The levels of the loggers and the traced users are not process settings: they are changed on the go, without restart.
 See xref:3_0_how_to_debug.adoc[].
 
+* **SOGO_P_DEBUG_MAX_HOURS**: integer, minimum 1, default to 168 (7 days). Longest time debug levels below `WARNING`
+or a user trace can last. A longer expiry date is refused; if you lower this value, longer ones already set are
+shortened at the next change of the debug settings.
+
 
