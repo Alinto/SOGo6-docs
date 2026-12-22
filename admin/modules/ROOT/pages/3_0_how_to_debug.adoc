@@ -52,11 +52,11 @@ Each part of SOGo 6 has its own logger. Its short name is used in the debug sett
 |mfa |sogolog.mfa |MFA errors and debug. The MFA events are in the audit log (see <<_audit_log>>)
 |sql |sogolog.sql |Queries to the SOGo database, with their values and the rows returned. *Very verbose* at `INFO` or `DEBUG`
 |cache |sogolog.cache |Redis, with the values read and written (user sessions included)
-|ldap |sogolog.ldap |LDAP user sources
-|imap |sogolog.imap |IMAP client (commands to your mail server)
-|sieve |sogolog.sieve |Sieve client and mail filters
+|ldap |sogolog.ldap |LDAP user sources. At `DEBUG`: every LDAP call (bind, search...) and the entries found
+|imap |sogolog.imap |IMAP client. At `DEBUG`: every command sent to your mail server and its answers
+|sieve |sogolog.sieve |Sieve client and mail filters. At `DEBUG`: every ManageSieve command and its answers
 |mailserver |sogolog.mailserver |Mail features: reading, sending, S/MIME and OpenPGP
-|mailoutgoing |sogolog.mailoutgoing |SMTP client
+|mailoutgoing |sogolog.mailoutgoing |SMTP client. At `DEBUG`: the SMTP exchange
 |userprofile |sogolog.userprofile |User profiles and mail keys
 |calendar |sogolog.calendar |Calendars
 |contact |sogolog.contact |Address books
@@ -228,8 +228,23 @@ the logs.
 The login request itself is not traced: the user is not known yet. Use the `auth` logger for everyone if the problem
 is at login.
 
-The protocol dumps of the libraries SOGo uses for IMAP, LDAP and SMTP are never written, whatever the levels or traces:
-they hold passwords and bypass the log format. The `imap`, `ldap` and `mailoutgoing` loggers write SOGo's own lines only.
+=== Protocol logs (IMAP, SMTP, Sieve, LDAP)
+
+When `imap`, `mailoutgoing`, `sieve` or `ldap` is at `DEBUG` for a request (for everyone, or for a traced user), the
+connections opened by this request write their protocol exchange to that logger, with the usual format, `uid=` and
+`domain=`:
+
+----
+[DEBUG][sogolog.imap][uid=jdoe@sogo.nu domain=sogo.nu][...]: > b'KMOB5 SELECT "INBOX"'
+[DEBUG][sogolog.imap][uid=jdoe@sogo.nu domain=sogo.nu][...]: < b'* 12 EXISTS'
+----
+
+* The authentication is never written: the log is off during IMAP `LOGIN`/`AUTHENTICATE`, SMTP `AUTH` and Sieve
+  `AUTHENTICATE`. For LDAP, the bind is written with its DN and `***` as password.
+* For LDAP, each call is written with its arguments (base, filter, attributes), then the entries found, with the
+  values of password-like attributes (`userPassword`...) replaced by `***`.
+* A line longer than 2000 characters is cut (message bodies, big answers).
+* The greeting of the server, read when the connection opens, is not written.
 
 === The end of a trace
 
@@ -243,10 +258,19 @@ Below `WARNING`, the logs can contain the data of your users:
 * `sql`: the queries with their values and the rows returned: mails metadata, contacts, events, user preferences,
   encrypted secrets and keys;
 * `cache`: the values stored in Redis, user sessions included;
-* `imap`, `sieve`, `mailserver`, `mailoutgoing`: mail subjects, addresses, folders, filters;
+* `imap`, `sieve`, `mailoutgoing`: the protocol exchange (see <<_protocol_logs_imap_smtp_sieve_ldap>>): folders,
+  mail headers (subjects, addresses), filters and vacation messages, the start of the mails sent;
+* `ldap`: the searches and the entries found (names, mails, every attribute read);
+* `mailserver`: mail subjects, addresses, folders;
 * `calendar`, `contact`, `userprofile`: events, contacts, profiles.
 
 Passwords and MFA codes are never written on purpose.
+
+Two other logs are not changed by the debug settings:
+
+* the gunicorn access log: each request line has its URL, and the URLs contain user data (mail folder names, mail
+  ids, search parameters...);
+* the libraries SOGo uses (database, Redis, HTTP...) write only their warnings and errors, which can quote a value.
 
 Before raising a level or tracing a user, check what your organisation allows (for example under the GDPR): why you
 collect these logs, who can read them, how long you keep them, and whether the user must be told. Then:
