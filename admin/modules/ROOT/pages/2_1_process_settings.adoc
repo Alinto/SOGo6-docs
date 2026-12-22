@@ -224,9 +224,7 @@ For alpha version, you can find such files in `scripts/init/`, `system_settings.
 
 == Debug
 
-[NOTE]
-====
-For alpha version, loggers are hardcoded and cannot be changed on the go. See `app.utils.logger.logger.py`
-====
+The levels of the loggers and the traced users are not process settings: they are changed on the go, without restart.
+See xref:3_0_how_to_debug.adoc[].
 
 
