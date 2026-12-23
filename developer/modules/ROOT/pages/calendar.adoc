@@ -290,7 +290,7 @@ An alarm that never fires, `ACTION:NONE` (RFC 9074), is kept as such (`ReminderM
 
 == External calendars
 
-External ICS subscriptions are stored as `CalCalendar` rows with `source_type=ics` and sync metadata in `sync_config` JSON (url, username, password, etag, last_sync, sync_interval_minutes, sync_status). Events are mirrored into `sogo6_calendar_events` by `SyncEngine` via `CalendarSourceIcsMirror`. Write restrictions on ICS calendars are enforced by `CalendarAclEngine`, not by the source layer.
+External ICS subscriptions are stored as `CalCalendar` rows with `source_type=ics` and sync metadata in `sync_config` JSON (url, username, password, etag, last_sync, sync_interval_minutes, sync_status). Events are mirrored into `sogo6_calendar_events` by `SyncEngine` via `CalendarSourceIcsMirror`. Write restrictions on ICS calendars are enforced by `CalendarAclEngine`, not by the source layer. `PUT /external-calendars/\{key\}` changes only the keys of `sync_config` it sends (`url`, `sync_interval_minutes`): the others, the credentials and the state of the last sync included, are kept (`CalCalendarDeserializerDict.deserialize_with_update`). Another `url` is another feed: the state of the last sync is dropped and `sync_status` goes back to `pending`, as for a new subscription.
 
 Sync runs *asynchronously* as an Agent job (see xref:agent.adoc[]) and comes in two modes that both converge on `SyncEngine.sync`:
 
