@@ -1,0 +1,225 @@
+= SOGo 6 - Encryption key
+
+`SOGO_AES_ENC_KEY` is the key that encrypts the sensitive data stored in the SOGo database. It is a
+xref:2_1_process_settings.adoc[process setting]: it is in the environment or in `process.conf`, never in the database.
+
+This page explains how to keep it safe, how to change it, and what to do if you lose it.
+
+== What it protects
+
+Data are encrypted with AES-256-GCM. Someone who gets a copy of the database cannot read them without the key.
+
+[cols="2,3"]
+|===
+|Data |Details
+
+|Secret settings
+|`US_LDAP_BIND_DN_PWD`, `US_DB_PASS`, `US_SIM_KEY_VALUE`, `SOGO_D_OPENID_CLIENT_SECRET` and `SOGO_D_SMTP_MASTER_PWD`,
+in the default domain settings and in the settings of each domain
+
+|External mail accounts
+|The passwords (IMAP and SMTP) of the accounts added by the users
+
+|Mail keys
+|The private S/MIME and OpenPGP keys imported by the users
+|===
+
+Everything else is *not* encrypted by SOGo: calendars, contacts, preferences, other settings... The mails are on your mail
+server. If you need to protect the whole database, encrypt its disk or use the encryption of your database server.
+
+[NOTE]
+====
+The admin API returns the secret settings in plain, so that an admin can check them. Protect the access to the admin API.
+====
+
+[#_keep_the_key_safe]
+== Keep the key safe
+
+Use a random value. It must have at least 16 characters, 32 are recommended:
+
+----
+openssl rand -hex 16
+----
+
+* Use the same key on every SOGo server and agent.
+* *Back it up*, for example in your password manager. Without it, the data above cannot be recovered by anyone.
+* Do not store it with the backups of the database: whoever gets both can read everything.
+* When you change the key, keep the old one as long as you keep database backups made with it.
+
+== When the key is not the right one
+
+At startup, SOGo checks that `SOGO_AES_ENC_KEY` is the key of the data in the database. If it is not:
+
+* an error is written in the logs: `SOGO_AES_ENC_KEY is not the key of the encrypted data`;
+* the users cannot use SOGo: the API answers `503` with the error `S000003`;
+* the agent does not start;
+* only the admin API is available.
+
+No data is lost at this point. There are three cases:
+
+* *You did not mean to change the key* (typing error, wrong file...): put the right key back and restart SOGo. Nothing else to do.
+* *You want to change the key* and have the old one: see <<_change_the_key>>.
+* *The old key is lost*: see <<_the_key_is_lost>>.
+
+[#_call_the_admin_api]
+== Call the admin API
+
+The procedures below use the admin API. Log in with `SOGO_P_ADMIN` and `SOGO_P_ADMIN_PWD` to get a token:
+
+----
+curl -X POST https://<your-sogo-api>/api/admin/v1/auth/login \
+     -H "Content-Type: application/json" \
+     -d '{"username": "<admin>", "password": "<password>"}'
+----
+
+The token is in `data.jwt_token`. Send it in the header `Authorization: Bearer <token>` of the next requests.
+
+[#_change_the_key]
+== Change the key
+
+Users cannot use SOGo during the change, so plan an interruption. As an indication, it takes a few seconds for 1,000 users.
+
+. Stop SOGo and its agent *on every server*.
+. Back up the database, and keep the old key.
+. Put the new key in `SOGO_AES_ENC_KEY`, in the environment or in `process.conf` (the environment has priority), on every server.
+. Start *one* SOGo server. It logs that the key is not the right one, and only the admin API is available: this is expected.
+. Call the admin API with the *old* key. The new one is read from the configuration:
++
+----
+curl -X POST https://<your-sogo-api>/api/admin/v1/config/encryption-key \
+     -H "Authorization: Bearer <token>" \
+     -H "Content-Type: application/json" \
+     -d '{"old_key": "<old key>"}'
+----
++
+The answer gives the number of values encrypted with the new key:
++
+[source,json]
+----
+{"data": {"converted": 42, "unreadable": 0}, "error_code": "S000000", "error_msg": "No Error"}
+----
+. Restart this server, then start the others and the agent.
+
+`unreadable` counts the values that neither the old key nor the new one can decrypt. They were already unusable before the
+change. They are left as they are, and the logs tell which ones: they have to be entered again.
+
+If the request is interrupted (timeout, database error...), SOGo stays blocked and nothing is lost.
+Send the same request again, it continues where it stopped.
+
+[cols="1,1,3"]
+|===
+|HTTP |Error |Meaning
+
+|400 |`S000004` |The old key is not the key of the data. Nothing was changed.
+|409 |`S000008` |The data are already encrypted with the current key, there is nothing to do.
+Check that the server was started with the new key.
+|412 |`S000001` |SOGo is not configured yet, there is nothing to encrypt.
+|500 |`S000009` |A query failed, see the logs. Fix the problem and send the request again.
+|===
+
+[#_the_key_is_lost]
+== The key is lost
+
+=== Look for it first
+
+[IMPORTANT]
+====
+If a SOGo server or agent is still running with the old key, *do not stop it*: the key is still in its environment or its
+memory, and its admin API can still give you the secret settings in plain
+(GET `/api/admin/v1/config/domain-default` and `/api/admin/v1/config/domains/<domain>`).
+====
+
+Look also in the backups of `process.conf`, in your deployment configuration (container environment, orchestrator secrets...),
+and on the other SOGo servers. If you find the key, put it back, or <<_change_the_key,change it>>.
+
+=== What is lost, what is not
+
+Not affected: mails, calendars, contacts, shares, preferences, all the settings that are not secret, the passwords
+of the users (they are in your LDAP or SQL server), the MFA setups (they use `SOGO_P_MFA_KEY`), and the public keys and certificates
+of the contacts.
+
+[cols="2,3,1"]
+|===
+|Lost |How to get it back |Who
+
+|Secret settings
+|Enter them again, or generate new ones
+|Admin
+
+|Passwords of the external accounts
+|Enter them again in the settings of the account
+|Each user
+
+|Private S/MIME and OpenPGP keys
+|Import again the original file. *SOGo cannot export a private key*, so if the user did not keep the file, the key is lost
+|Each user
+|===
+
+[WARNING]
+====
+A user who has lost their private key cannot read the mails encrypted for it any more, including the encrypted mails they
+sent. A new key does not open the old mails. The mails that are only signed stay readable.
+====
+
+[#_reset]
+=== Reset
+
+The reset removes the data that cannot be decrypted, so that SOGo can start again. *It cannot be undone*: only use it when you are
+sure that the old key is lost.
+
+. Stop SOGo and its agent *on every server*.
+. Back up the database. If you find the old key later, you will need this backup to use it.
+. Put a new key in `SOGO_AES_ENC_KEY` on every server, and <<_keep_the_key_safe,back it up>>.
+. Start *one* SOGo server. Only the admin API is available.
+. Ask what would be lost. Nothing is changed:
++
+----
+curl -X POST https://<your-sogo-api>/api/admin/v1/config/encryption-key/reset \
+     -H "Authorization: Bearer <token>" \
+     -H "Content-Type: application/json" \
+     -d '{"confirm": false}'
+----
++
+*Keep the answer*: it lists the settings to enter again and the users to warn.
++
+[source,json]
+----
+{
+  "data": {
+    "is_reset": false,
+    "settings": [
+      {"domain": null, "setting": "USER_SOURCE.ldap1.US_LDAP_BIND_DN_PWD"}
+    ],
+    "external_accounts": [
+      {"uid": "jdoe", "account_id": "a1b2c3", "server": "mail_server"}
+    ],
+    "mail_keys": [
+      {"uid": "jdoe", "protocol": "smime", "email": "jdoe@example.org", "fingerprint": "ab12cd34"}
+    ]
+  },
+  "error_code": "S000000",
+  "error_msg": "No Error"
+}
+----
++
+`domain` is null for the default domain settings.
+. Send the same request with `{"confirm": true}`. The answer has `"is_reset": true`.
+. Enter the lost settings again: PATCH `/api/admin/v1/config/domain-default`, or
+`/api/admin/v1/config/domains/<domain>` for the settings of a domain.
+. Restart this server, then start the others and the agent.
+. Warn the users listed: they have to enter the password of their external accounts and import their mail keys again.
+
+What the reset does:
+
+* The secret settings are emptied. Until you enter them again, what needs them does not work: for example, users
+cannot log in if the password of the LDAP bind is missing.
+* The passwords of the external accounts are emptied. The accounts themselves are kept.
+* The mail keys are deleted with their public part. Otherwise the other users would still encrypt mails that the owner
+cannot read.
+* The data that the current key can decrypt are kept, for example after an interrupted change of key.
+
+If the request is interrupted, send it again. Its answer then only lists what was still left to remove: this is why you must
+keep the answer of the first request. Each value removed is also written in the logs.
+
+The errors are the same as for the <<_change_the_key,change of key>>. `409` (`S000008`) means that the current key is the right
+one: nothing is lost, and the reset is refused.

@@ -124,24 +124,18 @@ The user session has those data
 
 '''
 
-* **SOGO_AES_ENC_KEY**: string, must be 32 characters long in utf-8
+* **SOGO_AES_ENC_KEY**: string, at least 16 characters, 32 recommended
 
-Secret used to store sensitive data in the database. Such data are:
-* Password to external account
-* Password to external calendars or address books
-* Certificates to sign or encrypt mail
+Key used to encrypt the sensitive data in the database: the secret settings (e.g. the password of the LDAP bind), the passwords of the
+external accounts and the private mail keys of the users.
 
 [WARNING]
 ====
-The tool to update the secret is not implemented in the alpha version
+Back up this key, apart from the backups of the database. Without it, these data are lost.
+
+Do not just replace the value: SOGo would only start its admin API, and the users could not use it.
+See xref:2_1_1_encryption_key.adoc[] to change the key, or if you lost it.
 ====
-
-If you change the value just like that, all those data will be lost. To change the value:
-
-* Stop SOGo 6
-* Use the script tool to update the secret value
-* Update `SOGO_AES_ENC_KEY` in `process.conf` (or in the environment, which has priority)
-* Restart SOGo 6
 
 '''
 

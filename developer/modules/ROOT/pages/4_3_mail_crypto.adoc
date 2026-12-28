@@ -285,9 +285,10 @@ for own keys, `directory`: the key is filed under one of the owner's addresses i
 |===
 
 Private parts are encrypted with AES-256-GCM (`encrypt_bytes`). The key is derived from `SOGO_AES_ENC_KEY` with HKDF-SHA256,
-so the raw setting is not used both here and in the older AES-CBC helpers. The associated data is `owner + hash + protocol`:
+with a different derived key for each usage (mail keys, settings, passwords). The associated data is `owner + hash + protocol`:
 a private key copied into another user's row cannot be decrypted. Stored format: `v1:<key id>:<base64(nonce + ciphertext + tag)>`;
-the key id allows a future rotation of the master key.
+the key id is always `0` for now. When `SOGO_AES_ENC_KEY` changes, `ModuleEncryptionKey` encrypts the private parts again, or deletes
+the keys if the old value is lost.
 
 * S/MIME: the private key is stored as PKCS#8 DER. The `.p12` password is only used to open the file, never stored.
 * OpenPGP: `pysequoia` cannot remove the passphrase of an imported key, so the passphrase is stored with the key,

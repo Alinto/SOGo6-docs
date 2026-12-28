@@ -114,8 +114,8 @@ A token used for scripts to make admin actions without login.
 
 ==== Security
 
-* update secret: SOGO_AES_ENC_KEY is used to encrypt sensitive data in the database (external account password, certificates).
-If the admin needs to change the key, it will need.
+* Change SOGO_AES_ENC_KEY, or reset it if it is lost (`ModuleEncryptionKey`): it encrypts the sensitive data in the database (secret settings,
+external account passwords, private mail keys). Any new encrypted data must be added to `ModuleEncryptionKey._convert_all`.
 * Force password change
 * Force MFA
 * Force Password recovery
