@@ -130,8 +130,16 @@ The key is only in your configuration: SOGo never stores it in the database, and
 
 * the backups of `process.conf`, and the `process.conf` of the other SOGo servers and agents;
 * your deployment configuration: `.env` or compose files, orchestrator secrets...;
-* the environment of a SOGo container or process that was started with the old key, if the key was given in the environment
-(e.g. `docker inspect <container>`).
+* a SOGo container that was started with the old key, server or agent. If it is still running, read its environment, then its
+`process.conf`:
++
+----
+docker exec <container> printenv SOGO_AES_ENC_KEY
+docker exec <container> grep SOGO_AES_ENC_KEY /etc/sogo/process.conf
+----
++
+The environment is the one the container was started with. `process.conf` may have been modified since then, if it is mounted from the
+host: in this case it shows the new key.
 
 If you find the key, put it back, or <<_change_the_key,change it>>.
 
