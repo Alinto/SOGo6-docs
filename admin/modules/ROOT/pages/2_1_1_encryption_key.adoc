@@ -126,15 +126,26 @@ Check that the server was started with the new key.
 
 === Look for it first
 
+The key is only in your configuration: SOGo never stores it in the database, and no API returns it. Look for it in:
+
+* the backups of `process.conf`, and the `process.conf` of the other SOGo servers and agents;
+* your deployment configuration: `.env` or compose files, orchestrator secrets...;
+* the environment of a SOGo container or process that was started with the old key, if the key was given in the environment
+(e.g. `docker inspect <container>`).
+
+If you find the key, put it back, or <<_change_the_key,change it>>.
+
 [IMPORTANT]
 ====
-If a SOGo server or agent is still running with the old key, *do not stop it*: the key is still in its environment or its
-memory, and its admin API can still give you the secret settings in plain
-(GET `/api/admin/v1/config/domain-default` and `/api/admin/v1/config/domains/<domain>`).
-====
+If you don't find it but a SOGo *server* started with the old key is still running, *do not stop it yet*. It does not give you the
+key, but it can still decrypt the secret settings (LDAP bind password, SMTP master password...). Its admin API returns them in plain:
 
-Look also in the backups of `process.conf`, in your deployment configuration (container environment, orchestrator secrets...),
-and on the other SOGo servers. If you find the key, put it back, or <<_change_the_key,change it>>.
+* GET `/api/admin/v1/config/domain-default`
+* GET `/api/admin/v1/config/domains/<domain>`, for each domain
+
+Save these values before stopping it: you will only have to enter them again after the <<_reset,reset>>. The passwords of the
+external accounts and the private mail keys cannot be saved this way.
+====
 
 === What is lost, what is not
 
