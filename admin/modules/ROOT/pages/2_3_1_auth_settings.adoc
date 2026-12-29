@@ -25,7 +25,22 @@ While using plain authentication, you can use these folowwing settings:
 
 ==== Passwords settings
 
-* **SOGO_D_PWD_CHANGE_ENABLED** (NOT IMPLEMENTED): boolean, default to False. Allow users to change their password via SOGo.
+* **SOGO_D_PWD_CHANGE_ENABLED**: boolean, default to False. Allow users to change their password via SOGo (Preferences -> Security).
+
+To change a password, the user types the current one. The user then stays logged in, but all the other sessions of the user are ended. Users
+logged in with SSO cannot change their password in SOGo.
+
+The User Source must accept the change:
+
+* Database: the database user of the source needs the UPDATE right on the password column. See the
+xref:2_3_2_user_sources_settings.adoc#db-password-policy[password policy] and `US_PWD_ALGO`.
+* LDAP: each user must be allowed to write its own password. See xref:2_3_2_user_sources_settings.adoc#ldap-password-change[Password change].
+
+[IMPORTANT]
+====
+SOGo uses the password of the user to connect to the mail services (IMAP, SMTP, Sieve). They must read their passwords from the same LDAP server or
+the same table, or users will lose access to their mails after a change. If your mail server caches the passwords, the former one may work for a while.
+====
 
 [NOTE]
 ====

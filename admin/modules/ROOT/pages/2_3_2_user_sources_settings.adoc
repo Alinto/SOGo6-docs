@@ -432,24 +432,53 @@ If you want your users to log in with both `sogo1` and `sogo1@sogo.nu`:
 * US_LDAP_BIND_FIELD=["uid", "mail"]
 ====
 
-=== Password Policy
+[#ldap-password-change]
+=== Password change
 
-[WARNING]
-====
-NOT IMPLEMENTED YET
-====
+If `SOGO_D_PWD_CHANGE_ENABLED` is true, users can change their password. SOGo writes it with the credentials of the user, never with the
+admin bind: this way the server applies its password policy. SOGo uses the first method that matches:
 
-If your LDAP server supports the `pwdPolicy` object class, set the setting `US_LDAP_PWD_POLICY` to true. SOGo 6 will handle it and show more detailed
-warning or error messages when a user tries to log in or update their password.
+. **Active Directory or Samba 4** (detected automatically): the `unicodePwd` attribute. The connection must use TLS: set `US_LDAP_ENCRYPTION`.
+. **`US_LDAP_PWD_POLICY` is true, or `US_PWD_ALGO` is empty** (recommended): the
+https://www.rfc-editor.org/rfc/rfc3062.html[Password Modify Extended Operation]. The LDAP server hashes the password.
+. **`US_PWD_ALGO` is set**: SOGo hashes the password with this algorithm and writes `userPassword`. Only for servers that do not
+support the previous method.
+
+After the change, SOGo binds with the new password to check it. With the third method, if the server cannot read the new hash (e.g. `argon2id` on an
+OpenLDAP without its argon2 module), SOGo sets the former password back and logs an error.
 
 [NOTE]
 ====
-The pwdPolicy is defined in the Internet-Draft https://datatracker.ietf.org/doc/html/draft-behera-ldap-password-policy-11[draft-behera-ldap-password-policy-11], which has expired
+The support of Active Directory has been tested with Samba 4 only, not with a Windows server yet.
+====
+
+The server must allow users to change their own password. With OpenLDAP:
+
+[source, ldif]
+----
+olcAccess: {0}to attrs=userPassword by self write by anonymous auth by * none
+----
+
+[WARNING]
+====
+Without TLS (`US_LDAP_ENCRYPTION`), the passwords are sent in clear text between SOGo and the LDAP server.
+====
+
+==== Password policy
+
+If your LDAP server supports the password policy control, e.g. the `ppolicy` overlay of OpenLDAP, set `US_LDAP_PWD_POLICY` to true. SOGo then tells the user
+why a new password is refused: too short, already used, changed too recently...
+
+[NOTE]
+====
+The control is defined in the Internet-Draft https://datatracker.ietf.org/doc/html/draft-behera-ldap-password-policy-11[draft-behera-ldap-password-policy-11], which has expired
 but seems to be widely adopted nonetheless.
 ====
 
-* **US_LDAP_PWD_POLICY**: Boolean, defaults to false.
-* **US_LDAP_PWD_UPDATE_SAMBA**: Boolean, defaults to false. Only set it to true if you allow your users to change their password and if you're using Samba.
+* **US_LDAP_PWD_POLICY**: Boolean, defaults to false. The warnings at login (password expired or about to expire) are NOT IMPLEMENTED YET.
+* **US_LDAP_PWD_UPDATE_SAMBA**: Boolean, defaults to false. Only set it to true if you allow your users to change their password and if you're using Samba 3
+with this LDAP server. SOGo also updates `sambaNTPassword` and `sambaPwdLastSet`, and removes `sambaLMPassword`, which is not safe. Users must be allowed to
+write these attributes. If this update fails, the password is changed anyway and a warning is logged. Not used with Active Directory or Samba 4.
 
 === Others
 
@@ -494,14 +523,15 @@ enable the password update feature.
 === Columns
 
 * *US_DB_FIELD_PWD*: String, defaults to 'c_password'. The name of the column where the passwords are stored.
-* *US_DB_PREPEND_PWD_SCHEME*: Boolean, defaults to false. If true, prepends the encryption scheme to the password (E.g. '\{SHA-256\}adsqhjgdsjqgdqs')
+* *US_DB_PREPEND_PWD_SCHEME*: Boolean, defaults to false. If true, new passwords are stored with their scheme (E.g. `\{SSHA512}adsqhjgdsjqgdqs`)
 
+[#db-password-policy]
 === Password Policy
 
 The password policy is used when:
 
 * Users change their password (if the feature is enabled)
-* After a successful login, if the admin has enabled the password strength check. See doc #TODO#
+* After a successful login, if the admin has enabled the password strength check (NOT IMPLEMENTED YET)
 
 The settings are:
 
@@ -513,6 +543,8 @@ The settings are:
 * *US_DB_PWD_DIGITS_MIN*: Integer, defaults to -1. Required number of digits in the password. -1 means not required but allowed. 0 means they are not allowed.
 * *US_DB_PWD_SPECIAL_MIN*: Integer, defaults to -1. Required number of special characters in the password. -1 means not required but allowed. 0 means they are not allowed.
 * *US_DB_PWD_SPECIAL_ALLOWED*: String, defaults to `%$&*(){}[]!?\/@#.,:;+=<>-_` The list of allowed special characters.
+
+Letters with accents count as uppercase or lowercase characters. Everything that is not a letter or a digit, space included, is a special character.
 
 == Contact Info
 
@@ -564,7 +596,13 @@ Being an Address Book means users will:
 * *US_CAN_AUTH*: Boolean. Users of this User Source can log in.
 * *US_PWD_ALGO*: String. Mainly used for SQL User Sources. If your passwords are stored with the scheme prepended like this `{SHA256.HEX}dg..dsqf`, SOGo will detect
 it and use the proper algorithm. This means you can have different algorithms in your User Source if the scheme is prepended. If this is not the case, set this value to the proper algorithm.
-The supported algorithms and values are listed below. With LDAP, this parameter is only used when updating a password if your server does not support the https://www.rfc-editor.org/rfc/rfc3062.html[Password Modify Extended Operation].
+The supported algorithms and values are listed below. With LDAP, this parameter is only used to change a password: leave it empty to let the LDAP server
+hash the passwords (recommended), see <<ldap-password-change>>.
+
+When users change their password, the new one is hashed with this algorithm, whatever the former one was. SOGo can only read these ones, not write them:
+`crypt`, `sym-aes-128-cbc`, `cram-md5`, `scram-sha-1`, `scram-sha-256`. For LDAP, `pbkdf2` and the values ending with `.hex` cannot be written either.
+SOGo logs a warning when a User Source using one of them is saved, and its users cannot change their password.
+With `blf-crypt`, new passwords longer than 72 bytes are refused.
 
 The value is case-insensitive (`SHA256.HEX` and `sha256.hex` are the same).
 
