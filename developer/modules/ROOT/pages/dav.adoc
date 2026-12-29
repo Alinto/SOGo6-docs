@@ -105,7 +105,7 @@ The server follows the layers of the other entry points (xref:1_4_archi_interfac
 
 `app/manager/dav` holds the code a DAV server and a DAV client have in common, and nothing that only the server does:
 
-* `protocol/model` - the messages as models: the requests of PROPFIND, PROPPATCH and the reports, their filters, the multistatus, the errors, the privileges, the names and the hrefs.
+* `protocol/model` - the messages as models: the requests of PROPFIND, PROPPATCH, MKCALENDAR, MKCOL and the reports, their filters, the multistatus, the errors, the privileges, the names and the hrefs.
 * `protocol/serializer` - the conversion of these models from and to XML. `DavXmlParser` reads a body (see <<xml>>).
 * `DavProtocolConst` - the namespaces, the names of the properties, the limits of a request.
 * `DavConst`, `DavLayout` - the names of the tree, as SOGo 5 named them.
@@ -119,7 +119,7 @@ It depends neither on Flask, nor on `app/dav`, nor on the modules. What only the
 | Path | Behaviour
 
 | `/dav/` and below, `/SOGo/dav/` and below
-| The methods a DAV client may send (`DAV_RECOGNIZED_METHODS`, `app/dav/DavConst.py`) go to the dispatcher. The methods served (`DAV_SERVED_METHODS`) go to their handler, the other ones, as MKCALENDAR, are answered 405 with the methods of the resource, 404 on a path naming none. Any other method is answered 501 (RFC 9110 section 15.6.2).
+| The methods a DAV client may send (`DAV_RECOGNIZED_METHODS`, `app/dav/DavConst.py`) go to the dispatcher. The methods served (`DAV_SERVED_METHODS`) go to their handler, the other ones, as MOVE, are answered 405 with the methods of the resource, 404 on a path naming none. Any other method is answered 501 (RFC 9110 section 15.6.2).
 
 | `/.well-known/caldav`, `/.well-known/carddav`
 | 301 to `/dav/` whatever the method (RFC 6764 section 5), with `Cache-Control: no-cache`.
@@ -242,7 +242,9 @@ The database has no transaction. A PUT or a DELETE therefore reads the object ag
 | PROPPATCH | `DavProppatchHandler` | every resource, which writes its properties or refuses them
 | REPORT | `DavReportHandler` | the reports of the `supported-report-set` of the resource
 | GET, HEAD | `DavGetHandler`, `DavHeadHandler` | a calendar or address object, a file of an event, the busy time of an address
-| PUT, DELETE | `DavPutHandler`, `DavDeleteHandler` | a calendar or address object
+| PUT | `DavPutHandler` | a calendar or address object
+| DELETE | `DavDeleteHandler` | a calendar or address object, a calendar, an address book
+| MKCALENDAR, MKCOL | `DavMkcalendarHandler`, `DavMkcolHandler` | a URL without resource in a home, where they create a calendar or an address book (see <<mkcol>>)
 | POST | `DavPostHandler` | the scheduling outbox, a calendar object (its files)
 | ACL | `DavAclHandler` | every resource, refused
 | other methods a DAV client sends | `DavNotAllowedHandler` | none: 405 with the methods of the resource
@@ -273,9 +275,21 @@ The classes promise every requirement of CalDAV (RFC 4791 sections 2 and 5.1), w
 
 === PUT, DELETE and POST
 
-PUT writes a calendar or address object, 204 when it replaces it, 201 when it creates it under the name of the path; DELETE removes it, 204. A collection is neither written nor deleted: 405. Both follow <<locks>>; what each kind of object takes is described in xref:dav_caldav.adoc#put[] and xref:dav_carddav.adoc#writes[].
+PUT writes a calendar or address object, 204 when it replaces it, 201 when it creates it under the name of the path; DELETE removes it, 204, as it removes a calendar or an address book of the user with its objects (see xref:dav_caldav.adoc#collections[] and xref:dav_carddav.adoc#collections[]). A collection has no entity tag: an `If-Match` fails on it. Another collection is neither written nor deleted: 405. Both follow <<locks>>; what each kind of object takes is described in xref:dav_caldav.adoc#put[] and xref:dav_carddav.adoc#writes[].
 
 POST answers the busy time of attendees on the scheduling outbox (see xref:dav_caldav.adoc#post[]) and writes the files of a calendar object (see xref:dav_caldav.adoc#files[]); any other resource answers 405.
+
+[[mkcol]]
+=== MKCALENDAR and MKCOL
+
+MKCALENDAR (RFC 4791 section 5.3.1) and the extended MKCOL (RFC 5689 section 3) create a collection at a URL that has none, in its parent (`DavMkcalendarHandler`, `DavMkcolHandler`, `DavResource.create_collection`): a calendar in the home of the calendars, an address book in the home of the address books (RFC 6352 section 6.3.1). Created: 201 without body, with `Cache-Control: no-cache`.
+
+* *Name* - the last segment of the URL, chosen by the client, is kept as the key of the collection: letters, digits and `-` (`DAV_COLLECTION_KEY`), 64 characters at most, the length of a key, as the UUID the Apple clients and DAVx5 give. Never `_`, which separates the owner of a shared collection from its name (see xref:dav_caldav.adoc#calendars[]). Another name is refused as a URL where nothing is created (see below); a key a collection of another user has is answered 409 (`ERROR_CALENDAR_DUPLICATE`, `ERROR_CONTACT_ADDRESSBOOK_DUPLICATE`). The name chosen in the web interface is the `displayname`, never the URL: it changes, and two collections may share it.
+* *Body* - optional, read by `MkcolRequestDeserializerXml`, which shares with the one of PROPPATCH (`DavPropWriteDeserializerXml`) the reading of the instructions and of a value in its type: its `set` instructions, the last one of a property winning; the `resourcetype` gives the types of the collection, without which MKCALENDAR creates a calendar and MKCOL a plain collection; `supported-calendar-component-set` is read as well, set at the creation only. A body that is not the element of the method, `mkcalendar` or `mkcol`, is answered 400, a body sent as another type than `application/xml` or `text/xml` 415 (`ERROR_DAV_BODY_NOT_XML`, RFC 4918 section 9.3).
+* *Properties* - the ones PROPPATCH writes on a calendar or an address book, all of them or none: a value refused leaves the collection uncreated, MKCALENDAR answering a multistatus, 207 (RFC 4791 section 5.3.1.1), MKCOL 403 with a `mkcol-response` (RFC 5689 section 3, `DavMkcolResponseSerializerXml`), each property with its status, the refused ones theirs, the others 424.
+* *Refusals* - a URL naming a resource is answered 405 with its methods, as MKCOL (RFC 4918 section 9.3.1); an unknown parent 409 (`ERROR_DAV_PARENT_NOT_FOUND`); a type the server does not create, as a plain collection, 403 with `DAV:valid-resourcetype` (`ERROR_DAV_RESOURCETYPE_INVALID`); a calendar out of the home of the calendars or under another name 403 with `CALDAV:calendar-collection-location-ok` (`ERROR_DAV_CALENDAR_LOCATION_INVALID`), an address book with `CARDDAV:addressbook-collection-location-ok` (`ERROR_DAV_ADDRESSBOOK_LOCATION_INVALID`).
+
+The `DAV` header does not announce `extended-mkcol`, which RFC 5689 section 3 asks: a gap, the clients met (Apple Calendar, DAVx5) creating a collection without reading it.
 
 === ACL
 
@@ -299,7 +313,7 @@ A multiget answers each href once, percent-encoded or not (RFC 4918 section 14.2
 
 A handler only raises a `RequestException`; `DavDispatcher` answers the HTTP status of its error:
 
-* *Condition* - an error tied to a condition of the protocol is answered with an XML body naming it (RFC 4918 section 16), from `DavDispatcher._CONDITIONS`: `DAV:propfind-finite-depth`, `DAV:supported-report`, `DAV:need-privileges`, and the conditions of CalDAV and CardDAV, given with their cases in xref:dav_caldav.adoc[] and xref:dav_carddav.adoc[].
+* *Condition* - an error tied to a condition of the protocol is answered with an XML body naming it (RFC 4918 section 16), from `DavDispatcher._CONDITIONS`: `DAV:propfind-finite-depth`, `DAV:supported-report`, `DAV:need-privileges`, `DAV:valid-resourcetype`, and the conditions of CalDAV and CardDAV, given with their cases in xref:dav_caldav.adoc[] and xref:dav_carddav.adoc[].
 * *Precondition failed* - the errors of the calendar and contact modules refusing the data of a client, which the REST API answers 400 or 422, are answered 403 (RFC 4791 section 1.3, `DavDispatcher._PRECONDITIONS_FAILED`).
 * *Credentials* - 401, with its challenge, answers the credentials of the client only; a user source refusing the credentials of the server is answered 500 (see <<authentication>>).
 * *Unexpected exceptions* - not caught: Flask logs them and answers 500.

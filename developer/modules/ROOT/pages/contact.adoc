@@ -171,6 +171,8 @@ A directory is a user source with `US_IS_ADDRESSBOOK`, read only, the backend ab
 
 A user's personal address book is created at first login. `InterfaceAuthUser.plain_login` calls `ModuleContact.create_personal_addressbook(uid)` when the user profile is first created. The call is idempotent: it returns the existing default book if one is already present.
 
+The default address book is never deleted nor renamed, over the REST API as over DAV: `AddressBookProcessor.delete_addressbook` refuses it with 403 (`ERROR_CONTACT_DEFAULT_NOT_DELETABLE`, S000724), `update_addressbook` refuses another name with 403 (`ERROR_CONTACT_DEFAULT_NOT_RENAMABLE`, S000725), its description staying editable. `ModuleContact.create_addressbook` keeps the key a caller gives a new address book, the DAV server creating it under the name of its URL (see xref:dav_carddav.adoc#collections[]), and generates one otherwise; a key another address book has is refused (`ERROR_CONTACT_ADDRESSBOOK_DUPLICATE`, 409).
+
 == Repositories
 
 `RepositoryContact`, `RepositoryAddressBook` and `RepositoryContactList` are the only classes that issue SQL. All queries use structured `Condition` objects - no string interpolation. `find_by_addressbook` applies pagination, sorting and the optional full-text filter; `count_by_addressbook` returns the total for pagination. `RepositoryContactList` owns both `sogo6_contacts_lists` and the `sogo6_contacts_list_members` join: row CRUD never touches the join, membership is handled by the dedicated member methods (`find_member_keys`, `replace_members`, `delete_members`, `remove_contact_from_lists`, `purge_orphan_members`).

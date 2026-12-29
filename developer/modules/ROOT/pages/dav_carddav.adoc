@@ -7,6 +7,15 @@ How the DAV server serves the address books (RFC 6352), through `InterfaceDavCon
 
 The home lists the address books of the user as the web interface does (`ModuleContact.get_all_addressbooks`): the ones it owns, then the ones shared with it that it subscribed to, named as the calendars (`personal`, the key, `<owner>_<name>`), then the directories of the domain. An address book shared with the user and not subscribed to is found by its path while the user sees it. Its privileges come from the rights of the user on it (`can_view`, `can_create_objects`, `can_edit_objects`, `can_erase_objects`): DAV:write-properties is granted to a user who edits its objects, on a book it owns or subscribed to, where it changes only its own name, as the REST API. `SOGO_D_CARDAV_ENABLED` turns the address books of a domain off: its home is not found, its principal announces neither the home nor the directories; `SOGO_D_CALDAV_ENABLED` still decides whether a user of the domain signs in to the DAV server.
 
+The default address book, `personal`, is neither deleted nor renamed: its name in a PROPPATCH is refused with 403, the other properties of the request 424 (`ERROR_CONTACT_DEFAULT_NOT_RENAMABLE`, see xref:contact.adoc[]), its name written back unchanged accepted.
+
+[[collections]]
+== Address books created and deleted
+
+An extended MKCOL of the type of an address book (RFC 6352 section 6.3.1) creates an address book of the user in the home of its address books (see xref:dav.adoc#mkcol[]), as DAVx5 does; the Apple clients do not. `InterfaceDavContact.create_addressbook` builds it under the name of its URL, kept as its key, named as its key without `displayname`, applies the properties of the body with `CardAddressBookDeserializerDavProps`, the deserializer of PROPPATCH (its name and its description), creates it with `ModuleContact.create_addressbook` and adds it to the folders of the user, as the REST API does (`ModuleUserProfile.add_folder_key`). An account signed in with an alias stands for one address book: none is created through it, 403 with `DAV:need-privileges`, naming `DAV:bind` on the home (see <<account-alias>>).
+
+DELETE of an address book, 204, deletes it with its contacts and its lists through `ModuleContact.delete_addressbook`, the users it was shared with unsubscribed from it. The default address book is refused with 403 (`ERROR_CONTACT_DEFAULT_NOT_DELETABLE`); a directory, and an address book shared with the user, with 403 and `DAV:need-privileges`, naming `DAV:unbind` on the home of the address books.
+
 [[objects]]
 == Objects
 
