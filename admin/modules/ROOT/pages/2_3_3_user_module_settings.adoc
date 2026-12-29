@@ -39,9 +39,13 @@ Remove a module from a list to enable the feature for it. E.g. `SOGO_D_FOLDER_DI
 ====
 
 * *SOGO_D_FOLDER_DISABLE_SHARING*: a list of strings, defaults to `['mail', 'calendar', 'contact']`. Users cannot share the folders of the listed modules:
-the "Sharing" action is hidden and SOGo refuses any share request.
+the "Sharing" action is hidden and SOGo refuses any share request. For calendars and address books, the shares with "anyone"
+that already exist stop working too.
 * *SOGO_D_FOLDER_DISABLE_SHARING_ANY_AUTH*: a list of strings, defaults to `['mail', 'calendar', 'contact']`. Users cannot share the folders of the listed modules
-with "any authenticated user" (everybody who can log in to SOGo). Sharing with specific users is still possible if allowed by `SOGO_D_FOLDER_DISABLE_SHARING`.
+with "anyone". Sharing with specific users is still possible if allowed by `SOGO_D_FOLDER_DISABLE_SHARING`. For calendars and address books,
+the shares with "anyone" that already exist stop working too (at once), and "anyone" means the users who can see the owner in the
+address book, see xref:2_3_2_user_sources_settings.adoc#_sharing_with_anyone[Sharing with "anyone"]. The settings of the *owner's* domain apply.
+Resource calendars are not concerned: SOGo shares them itself.
 * *SOGO_D_FOLDER_DISABLE_EXPORT*: a list of strings, defaults to `['mail', 'calendar', 'contact']`. Users cannot export the folders of the listed modules: the export requests are refused (HTTP 403).
 
 [WARNING]
