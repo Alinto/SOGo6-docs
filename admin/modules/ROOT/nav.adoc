@@ -17,3 +17,4 @@
 *** xref:2_3_5_calendar_contact_settings.adoc[]
 
 * xref:3_0_how_to_debug.adoc[]
+* xref:3_0_calendar_resources.adoc[]

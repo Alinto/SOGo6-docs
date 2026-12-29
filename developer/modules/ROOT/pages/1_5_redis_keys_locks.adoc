@@ -1,0 +1,273 @@
+= Redis keys and locks
+:page-toclevels: 3
+
+SOGo 6 runs as several workers, often on several servers. They share nothing but the database and Redis.
+Two things follow:
+
+* every feature writes in the same Redis, so the keys of one feature must never be reachable by another;
+* when two requests must not do the same thing at the same time (book the last slot of a room, save the same draft),
+  a lock in Python memory is useless: the other request may run in another process. The lock lives in Redis.
+
+This page explains how keys are declared, and how to use the Redis locks.
+
+== Redis keys
+
+=== One registry
+
+Every Redis key and key prefix is declared in `app/utils/redis_keys.py`, and only there. An entry ending with `:` is a
+prefix, followed by an id; the others are whole keys.
+
+[source,python]
+----
+USER_SESSION = "user_session:"                     # + session id: hash of a user session
+JOB_STATE = "jobstate:"                            # + job id (uuid): state of a job
+JOB_INDEX_USER = "jobindex:user:"                  # + uid: sorted set of the jobs of a user
+LOCK_RESOURCE = "lock:resource:"                   # + resource uid: booking of a resource
+----
+
+Older constants (`cs.SSO_STATE_KEY_PREFIX`, `AgentConst.JOB_STATE_KEY_PREFIX`...) still exist but point to the registry.
+New code uses the registry directly: `from app.utils import redis_keys as rk`, then `+f"{rk.USER_SESSION}{session_id}"+`.
+
+=== Why: no entry may start another one
+
+Redis has one flat key space. Two features collide when the prefix of one is the start of the prefix of another, and the
+part after it comes from a request.
+
+[WARNING]
+====
+Real case, fixed: job states were `jobstate:<job id>` and the job indexes `jobstate:index:user:<uid>`.
+`GET /jobs/<job id>` takes the id from the URL, so `GET /jobs/index:user:alice@example.org` read the job index of alice.
+The indexes are now `jobindex:...`.
+====
+
+`tests/test_utils/test_redis_keys.py` checks the registry:
+
+* no two entries have the same value;
+* no entry is the start of another one, except a *namespace* and its children (`rk.NAMESPACES`: `lock:` and `mfa:`);
+* the `LOCK_*` entries, and only them, are under `lock:`.
+
+=== Adding a key
+
+. Declare it in `redis_keys.py`, with a comment saying what follows the prefix and what the value holds.
+. Pick a prefix that does not start, and is not started by, an existing entry. The test tells you if it does.
+. A lock goes under `lock:` and is named `LOCK_...`.
+. Never write a key as a literal elsewhere in the code.
+
+=== Ids coming from a request
+
+A part of a key taken from a request (URL, body) must be checked against its expected form *before* it is used in a key
+or a query. Fail early, with a 404 or a 400:
+
+[cols="1,2,2"]
+|===
+| Id | Check | Where
+
+| Job id | `is_uuid(job_id)` (`app/utils/maths/sogo_hash.py`), else S000800 job not found | `ClientAgent.get`
+| tmp_draft key | 32 lowercase hex characters, else S000370 not found | `TmpDraftManager.check_key`
+| Session key to revoke (admin) | `user_session:<uuid>`, else 400 | `AdminUserRevokeBodySchema`
+|===
+
+An id made by SOGo (`generate_uuid()`, `TmpDraftManager.generate_key()`) has a known form: check that form, not just
+"not empty".
+
+== Locks
+
+=== How a lock works
+
+A lock is a Redis key under `lock:`. Its value is the *token* of its holder (a random uuid) and it has a TTL.
+
+[source]
+----
+lock:resource:room1  =  "9707d7a8-8ff0-47b2-..."   (expires in 30 s)
+----
+
+Three operations, each one Lua script run by Redis (`ClientRedis.lock_acquire`, `lock_release`, `lock_refresh`).
+Redis runs a script from start to end without running any other command, so each operation is atomic:
+
+[cols="1,3"]
+|===
+| Operation | What it does
+
+| acquire
+| Checks that none of the keys exists, then sets all of them to the token with the TTL. *All the keys or none.*
+Returns taken / busy.
+
+| release
+| Deletes each key *only if its value is still the token*.
+
+| refresh
+| Restarts the TTL of each key *only if its value is still the token*. Returns how many keys were extended.
+|===
+
+Why each rule:
+
+All the keys or none::
+An event may book several resources. If keys were taken one by one, request A could hold room 1 and wait for the
+projector while request B holds the projector and waits for room 1: both wait until they fail. Taking all the keys in
+one script, a request that waits holds nothing. No deadlock, in whatever order the keys are given.
+
+The token::
+If the work lasts longer than the TTL, the lock expires and another request takes it. When the first one finishes, a
+plain `DEL` would delete the lock of the other one. Checking the token, a lock that is not ours anymore is left alone.
+
+The TTL::
+A worker killed while holding a lock must not block the resource forever: Redis deletes the key when the TTL runs out.
+
+The `lock:` namespace::
+`lock_acquire` refuses any key outside `lock:` (`BugException`, S000109): a lock can never block or touch data.
+
+=== redis_lock: lock a block of code
+
+`app/manager/cache/RedisLock.py`
+
+[source,python]
+----
+from app.manager.cache.RedisLock import redis_lock
+
+with redis_lock(f"{rk.LOCK_SYNC}{calendar.key}", ttl=300, wait=0, error=err.ERROR_CALENDAR_SYNC_RUNNING):
+    ...  # runs holding the lock; released when the block ends, exception or not
+----
+
+[cols="1,1,3"]
+|===
+| Parameter | Default | Meaning
+
+| `keys` | | One key, a list of keys, or nothing (`None`, `[]`): then no lock and no call to Redis, the block runs and
+`as` gets `None`. Duplicates and empty keys are removed.
+| `ttl` | 30 | Seconds the locks live if they are never released. Must be longer than the work in the block.
+| `wait` | 5 | Seconds to wait for locks held by another request (retries every 50 ms). `0`: fail at once.
+| `error` | `ERROR_CACHE_LOCK_BUSY` | Error of the `RequestException` raised when the locks are still held after `wait`.
+| `cache` | a client of the worker pool | `ClientRedis` to use. The default one is closed at the end (its connection goes back
+to the pool); a client given here is left open.
+|===
+
+What happens:
+
+* locks busy after `wait`: `RequestException(error)`, the block does not run;
+* Redis unreachable when taking the lock: `RequestException(ERROR_CACHE_NOT_REACHABLE)`;
+* the block raises: the lock is released, the exception goes on unchanged;
+* Redis unreachable when releasing: logged, the lock expires with its TTL, the result of the block is kept;
+* the block lasted longer than the TTL: a warning is logged ("another request may have got in"): raise the TTL, or
+  refresh the lock.
+
+`with redis_lock(...) as held` gives a `HeldLock` (`keys`, `token`, `ttl`). `held.refresh()` restarts the TTL; it returns
+`False` if a lock was lost.
+
+=== with_redis_lock: lock a whole function
+
+The same lock around a function, the keys built from its arguments:
+
+[source,python]
+----
+def _resource_lock_keys(args: dict[str, Any]) -> list[str]:
+    resources: list[CalResource] = args.get("resources") or []
+    return sorted({f"{RESOURCE_LOCK_KEY_PREFIX}{resource.uid}" for resource in resources})
+
+_lock_resources = with_redis_lock(keys=_resource_lock_keys, ttl=RESOURCE_LOCK_TTL_SECONDS,
+                                  wait=RESOURCE_LOCK_WAIT_SECONDS, error=err.ERROR_CALENDAR_RESOURCE_LOCKED)
+
+class ModuleCalendar:
+    @_lock_resources
+    def create_event(self, calendar_user, calendar_key, event, organizer, resources=None, force=False): ...
+
+    @_lock_resources
+    def update_event(self, calendar_user, event_key, event_update, organizer, resources=None, force=False): ...
+----
+
+`keys` gets the arguments of the call *by name*, defaults included (`self` too), whether the caller passed them by
+position or by name (`inspect.signature(func).bind(...)`). It returns one key, several, or none: then the function runs
+without lock and without any call to Redis. The other parameters are those of `redis_lock`.
+
+=== Which one to use
+
+[cols="1,1"]
+|===
+| `@with_redis_lock` | `with redis_lock(...)`
+
+| The whole function must be locked
+| Only a part: keep the locked part short, checks and reads outside
+
+| The keys come from the arguments
+| The keys are computed in the function (a new key generated first...)
+
+| Several functions share the same rule (one decorator, applied to each)
+| You need the `HeldLock` (`refresh()`), your own client, or to handle "busy" yourself
+|===
+
+=== held_locks: is it locked right now?
+
+`held_locks(keys)` returns one boolean per key, in one round trip. It takes nothing. Use it to *show* a state (the
+`locked` flag of the drafts list), never to *protect* an operation: the answer can change just after. "Check it is free,
+then do the work" is the race the locks exist to prevent: take the lock instead.
+
+=== Choosing the TTL and the wait
+
+TTL::
+Well above the longest normal duration of the work, so it only matters when the holder dies. Too short: the lock
+expires during the work (warning in the logs). Too long: a dead worker blocks the key that long. Work of unknown length
+(a process that runs for hours): short TTL and `held.refresh()` every TTL / 2.
+
+wait::
+How long a user may wait for another request. `0` when waiting makes no sense (an autosave of a draft: the next one
+will come), a few seconds when the other request is short and the user expects an answer (a booking).
+
+=== Rules
+
+* *Not re-entrant.* A locked function must not call another function locking the same key, even in the same request:
+  it waits for itself, then fails after `wait`.
+* *Lock what is shared, not who asks.* One key per resource, not per event or per user: two bookings of different rooms
+  must run in parallel, two bookings of the same room must not.
+* *The lock orders the requests; the check still decides.* The second request runs after the first one, so its own
+  check sees what the first one saved. The lock does not replace the check.
+* *Keys are under `lock:` and declared in the registry.*
+
+=== Where locks are used
+
+[cols="2,2,1,1,2"]
+|===
+| Lock | Key | TTL | Wait | Busy
+
+| Booking of resources (`create_event`, `update_event`) | `lock:resource:<uid>` | 30 s | 5 s | S000650 (409)
+| Change of a draft (save, attachment, delete, close, send) | `lock:draft:<tmp_draft key>` | 120 s | 0 (2 s for an attachment) | S000371 (409)
+| Sync of an ICS calendar | `lock:sync:<calendar key>` | 300 s | 0 | S000651 (409)
+| Refresh of the SSO access token | `lock:sso_refresh:<session id>` | 30 s | waits up to 5 s for the refresh, then uses the current token | -
+| Agent beat (only one instance) | `lock:agent_beat` | 60 s, refreshed | 0 | the process exits
+| Concurrent jobs, orphan job recovery | `lock:job_concurrency:<name>:<uid>`, `lock:job_recovery` | | | (`SET NX`, released by the worker in another process)
+|===
+
+=== Errors
+
+[cols="1,1,3"]
+|===
+| Code | HTTP | Meaning
+
+| S000005 | 412 | Redis cannot be reached to take the lock.
+| S000108 | 409 | Default error of `redis_lock`: locked by another request, retry later.
+| S000109 | 500 | Bug: a lock key outside `lock:`.
+| S000371 | 409 | The draft is being changed by another request.
+| S000650 | 409 | A resource of the event is being booked by another request, retry.
+| S000651 | 409 | A sync of this calendar is already running.
+|===
+
+=== Testing
+
+`tests/_redis_fakes.py` has `FakeLockCache`: the lock commands in memory, atomic like the Lua scripts and safe across
+threads. Make it the default client of the locks:
+
+[source,python]
+----
+@pytest.fixture
+def lock_cache(monkeypatch):
+    fake = FakeLockCache()
+    monkeypatch.setattr("app.service.sogo_cache", lambda: fake)
+    return fake
+
+def test_resource_being_booked_by_another_request_is_refused(lock_cache):
+    lock_cache.hold("lock:resource:room1")   # another request holds it
+    ...
+----
+
+To test `wait` without waiting, replace the clock of `RedisLock` only (not the `time` module):
+`monkeypatch.setattr(RedisLock, "time", SimpleNamespace(monotonic=..., sleep=...))`. See
+`tests/test_calendar/test_ModuleCalendarResource.py` and `tests/test_manager/test_cache/test_RedisLock.py`, which also
+has a race between two threads, with and without the lock.

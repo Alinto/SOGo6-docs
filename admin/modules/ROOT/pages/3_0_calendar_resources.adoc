@@ -1,0 +1,170 @@
+= SOGo 6 - Calendar Resources
+
+Resources are the things people book with a meeting: rooms, cars, projectors... In SOGo 6 a resource is an entry of a User Source
+with an address and a calendar. Users invite it to an event like a person; SOGo answers for it when the event is saved.
+
+== Setting up resources
+
+. Add the resources to a User Source (LDAP or SQL), next to the users or in their own User Source.
+. On that User Source, set *US_IS_ADDRESSBOOK* and *US_HAS_RESOURCE* to `true`, and tell SOGo how to recognize a resource
+(*US_FIELD_KIND*) and how many bookings it accepts (*US_RESOURCE_MULTIBOOKING*). With LDAP, the entries with the object class
+`calendarResource` are detected automatically, without *US_FIELD_KIND*.
+. Optionally set what users see of a resource calendar (*US_RESOURCE_DEFAULT_ACL*), the fields searched and shown in the event form
+(*US_RESOURCE_SEARCH*, *US_RESOURCE_EXTRA_INFO*).
+
+Every setting, with LDAP and SQL examples, is described in xref:2_3_2_user_sources_settings.adoc#_resources[User Sources: Resources].
+
+Users then get a "Resources" field in the event form. Nothing else is needed: the calendar of a resource is created the first time it is booked.
+
+=== Active Directory and Zimbra
+
+These directories mark their resources their own way. SOGo reads them with the usual settings; only the field names change.
+
+*Active Directory with Exchange.* Room and equipment mailboxes are ordinary `user` objects; the attribute `msExchRecipientTypeDetails`
+tells them apart (`16` a room, `32` equipment):
+
+[source, json]
+----
+"US_IS_ADDRESSBOOK": true,
+"US_HAS_RESOURCE": true,
+"US_FIELD_KIND": "msExchRecipientTypeDetails",
+"US_RESOURCE_KINDS": ["16", "32"],
+"US_RESOURCE_MULTIBOOKING": "extensionAttribute1",
+"US_RESOURCE_EXTRA_INFO": "msExchResourceCapacity"
+----
+
+* *US_RESOURCE_KINDS* replaces the default list: keep only the values of your directory. Mailboxes migrated to or from Exchange Online
+can carry other values (e.g. `36` for a migrated room): check yours and add them.
+* Exchange keeps its booking policy (conflicts allowed or not) in the mailbox, not in the directory: SOGo cannot read it. Put the limit
+in a free attribute, such as one of the Exchange custom attributes `extensionAttribute1` to `extensionAttribute15` (`1` one booking at a
+time, `-1` one but it can be forced, `0` or empty no limit). Without *US_RESOURCE_MULTIBOOKING*, every resource has no limit and is
+always booked.
+* `msExchResourceCapacity` holds the capacity of a room, shown under its name in the event form.
+
+*Zimbra.* Resources have the object class `zimbraCalendarResource`, and their type in `zimbraCalResType` (`Location` or `Equipment`),
+both default kinds:
+
+[source, json]
+----
+"US_IS_ADDRESSBOOK": true,
+"US_HAS_RESOURCE": true,
+"US_FIELD_KIND": "zimbraCalResType"
+----
+
+* Zimbra's own options (automatic decline when busy, conflicts allowed) are not read. Set *US_RESOURCE_MULTIBOOKING* to an attribute
+holding the limit if your resources need one; otherwise they have no limit.
+* To show a capacity or a location under the resource's name, set *US_RESOURCE_EXTRA_INFO* to the attribute of your directory holding it.
+
+In both cases, keep the visibility rules in mind: a resource is booked only by the users who find it in the address book.
+
+== How booking works
+
+* *Booked when the event is saved.* When an organizer saves an event inviting a resource, SOGo checks the resource's calendar in the same
+request. If the resource is free, it is marked as accepted and the event is copied into its calendar: this copy is the booking. If not,
+nothing is saved and the user sees the bookings in the way (date and time only, never the title or the organizer).
+* *Booking limit* (*US_RESOURCE_MULTIBOOKING*):
+** `0`: no limit, always booked;
+** `N`: refused once N bookings overlap the event; the user cannot force it;
+** `-1`: one booking at a time; the user can choose "Book anyway", which makes a real double booking.
+* *Changes are checked again.* Moving an event, changing its recurrence or adding a resource checks the booking again. Deleting the event,
+or removing the resource from it, frees the slot.
+* *Recurring events* are checked over one year from their start. Beyond that year, a series can overlap other bookings.
+* *Cancelled events and events shown as "free"* hold no slot.
+* *Free/busy.* The availability shown in the event form follows the booking limit: a resource with no limit always looks free, one with
+`N` looks busy only where it is full.
+* *No mail to a resource.* A resource never gets an invitation, an update or a cancellation: nobody reads its mailbox.
+
+=== Who can book a resource
+
+Booking is not a right of its own: *a user who can see the resource's calendar can book it*, as in SOGo 5. By default
+(*US_RESOURCE_DEFAULT_ACL* `view-date-time`), every user who finds the resource sees its busy slots, and so can book it.
+
+* "Every user" on a resource means the users who *find it in the address book*, whatever their mail domain. The visibility rules of the
+User Source (*US_HIDDEN_USER*, *US_UNIT_FIELD*, *US_DOMAIN_PARTITION*) therefore decide who can book: a resource hidden from a unit
+cannot be booked by it. It is the rule of every share to "anyone", see
+xref:2_3_2_user_sources_settings.adoc#_sharing_with_anyone[Sharing with "anyone"].
+* SOGo checks this when it is needed and keeps the answer 5 minutes: a resource moved to another unit, or a change of the visibility
+settings, applies within 5 minutes. The admin setting forbidding sharing with "anyone" does not apply to resources.
+* To restrict a resource to some people, set its "anyone" rights to `none` and grant those people (see <<_managing_resources>>).
+* A user who invites a resource they cannot find gets an ordinary attendee: nothing is booked.
+
+=== Invitations from outside SOGo
+
+Only an organizer of your SOGo books a resource. When someone on another server invites one of your rooms (or invites a user together
+with a room), the room is a plain attendee: nothing is booked, even when a local attendee accepts. Otherwise anyone on the Internet could
+fill your rooms. A local user who needs the room books it with an event of their own.
+
+== Managing resources
+
+There is no admin panel for resources yet: use the admin API (`/api/admin/v1`, described in `/swagger-admin`). Most calls take the
+domain of the resource in `?domain=`, to read the right User Sources.
+
+[cols="2,3"]
+|===
+| Call | Use
+
+| `GET /calendar/resources?domain=example.org`
+| Every resource of the domain, with its booking limit and its calendar key (`null` until its first booking). The visibility rules do not apply here.
+
+| `GET /calendar/users/<uid>/calendars`
+| The calendars of a resource (or a user), to get the key of its calendar.
+
+| `GET /calendar/users/<uid>/calendars/<key>/events?start=...&end=...&include_deleted=true`
+| The bookings of a resource over a period of at most 366 days, in full, including the deleted ones: the booking history.
+This call reads any calendar, private events included: each call is logged at info level (administrator, owner, calendar, period).
+
+| `DELETE /calendar/resources/<uid>/events/<event_key>?domain=example.org`
+| Take the resource off an event: the booking is freed and the resource leaves the attendee list. When the organizer is local, the attendees
+get the update, sent in the organizer's name through the SMTP server of the domain without their password (as the reminders): this
+server must accept that sender from SOGo. Use it for a booking nobody can free any more (an organizer who left, a series without end).
+
+| `DELETE /calendar/users/<uid>/calendars/<key>/events/<event_key>`
+| Delete an event from the resource's calendar only: frees the slot, but nobody is told and the event still lists the resource.
+
+| `GET`, `PUT`, `PATCH /calendar/users/<uid>/calendars/<key>/acl?domain=example.org`
+| Who can see, and so book, the resource. Same body as a user sharing their own calendar. The uid must be a user or resource of
+`domain` (404 otherwise): the settings of that domain apply.
+
+| `POST /calendar/users/<uid>/clean?calendar_key=<key>`
+| Remove the deleted bookings for good. *Cannot be undone*: SOGo keeps the history forever otherwise.
+|===
+
+E.g. let only Alice and Bob see, and so book, the room `room-a@example.org` (uid as in the SQL example of the settings page):
+
+----
+PUT /api/admin/v1/calendar/users/room-a@example.org/calendars/<key>/acl?domain=example.org
+----
+
+[source, json]
+----
+[
+  {"user_class": "anyone",
+   "rights": {"public": "none", "confidential": "none", "private": "none",
+              "can_create_objects": false, "can_erase_objects": false}},
+  {"c_email": "alice@example.org", "uid": "alice", "user_class": "user",
+   "rights": {"public": "view-date-time", "confidential": "view-date-time", "private": "view-date-time",
+              "can_create_objects": false, "can_erase_objects": false}},
+  {"c_email": "bob@example.org", "uid": "bob", "user_class": "user",
+   "rights": {"public": "view-date-time", "confidential": "view-date-time", "private": "view-date-time",
+              "can_create_objects": false, "can_erase_objects": false}}
+]
+----
+
+Changing *US_RESOURCE_DEFAULT_ACL* only applies to calendars created afterwards; use these calls for the existing ones.
+
+== Coming from SOGo 5
+
+* *Settings:* `KindFieldName` becomes *US_FIELD_KIND* and `MultipleBookingsFieldName` *US_RESOURCE_MULTIBOOKING*. Add *US_HAS_RESOURCE*.
+* *Same rules:* the booking limit (0, N, -1), seeing is booking, a resource answers by itself.
+* *Different:*
+** a booking with a limit of N is refused only when N bookings overlap *at the same time* (SOGo 5 counted every booking touching the event);
+** free/busy shows exact periods instead of 15-minute steps;
+** no mail is sent to resources;
+** a resource does not need to log in any more: its rights are set with the admin API. A resource that logs in still works.
+
+== Known limits
+
+* Recurring events are checked over one year only.
+* A resource booked by an organizer who can no longer see it (moved to another unit, resource hidden, rights removed) keeps that booking
+when the organizer moves or deletes the event. Free it with the admin API.
+* No admin panel yet: the API only.
